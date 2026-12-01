@@ -827,6 +827,10 @@ button.pchip:hover{background:var(--key-soft)}
 .daysline b{color:var(--fg)}
 .took{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;background:var(--gray-50);font-size:12px;color:var(--fg2)}
 
+.todok{display:block;font-size:12px;margin-top:2px;white-space:normal}
+.setrows{display:flex;flex-direction:column;gap:12px}
+.setrow .row{display:flex;align-items:center;gap:8px}
+
 /* ---------------------------------------------------------------- 正方形に近い画面（1280×1024・1024×1024 など） */
 @media (max-width:1280px) and (min-width:761px){
   .app{grid-template-columns:212px minmax(0,1fr)}
@@ -1359,6 +1363,195 @@ table.pmt{border-collapse:separate;border-spacing:0;width:max-content;min-width:
   .pmwrap{max-height:none}
 }
 
+/* ---------------------------------------------------------------- 横長の勤務表（上段が予定・下段が実績）12/1 */
+.hgrid{overflow-x:auto;-webkit-overflow-scrolling:touch;border-top:1px solid var(--line)}
+.hgrid table{border-collapse:separate;border-spacing:0;font-size:12px;line-height:1.25;min-width:100%}
+.hgrid th,.hgrid td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);text-align:center;padding:0;background:#fff}
+.hgrid thead th{position:sticky;top:0;z-index:2;background:#fafbfc;font-weight:400;color:var(--fg2);height:38px}
+.hgrid thead th.hd b{display:block;font-size:13px;color:var(--fg);font-weight:700}
+.hgrid thead th.hd small{font-size:11px}
+.hgrid th.sun,.hgrid th.sun b{color:var(--back)} .hgrid th.sat,.hgrid th.sat b{color:var(--key)}
+.hgrid td.sun,.hgrid td.sat{background:#fbfbfd}
+.hgrid .today{box-shadow:inset 2px 0 0 var(--key),inset -2px 0 0 var(--key)}
+.hgrid thead th.today{background:var(--key-soft)}
+.hgrid .nm{position:sticky;left:0;z-index:3;min-width:7.5em;max-width:7.5em;text-align:left;padding:4px 8px;background:#fff;font-weight:700;font-size:13px;vertical-align:middle}
+.hgrid thead .nm{z-index:4;background:#fafbfc}
+.hgrid .nm .sub{display:block;font-size:11px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hgrid .nmb{border:0;background:none;padding:0;font-weight:700;color:var(--link);text-decoration:underline;text-underline-offset:3px;text-align:left}
+.hgrid .rl{position:sticky;left:7.5em;z-index:3;min-width:3.2em;font-size:11px;color:var(--fg2);font-weight:400;background:#fafbfc;border-right:1px solid var(--line-strong)}
+.hgrid thead .rl{z-index:4}
+.hgrid.noname .rl{left:0}
+.hgrid .prow .rl,.hgrid .prow td{border-bottom-style:dashed}
+.hgrid .prow.only .rl,.hgrid .prow.only td,.hgrid tbody tr:last-child .rl{border-bottom-style:solid}
+.hgrid .arow td,.hgrid .arow th{border-bottom:2px solid var(--gray-200)}
+.hgrid .pc{min-width:2.6em;height:28px;font-weight:700;font-size:13px}
+.hgrid .pc.ed{cursor:pointer}
+.hgrid .pc.ed:hover{outline:2px solid var(--key);outline-offset:-2px}
+.hgrid .pc.editing{padding:2px}
+.hgrid .pc select{font-size:12px;padding:2px;border:1px solid var(--key);border-radius:4px;min-width:5em}
+.hgrid .ac{min-width:2.6em;height:46px;vertical-align:middle;cursor:pointer;position:relative}
+.hgrid .ac b{display:block;font-size:12px}
+.hgrid .ac .t{display:block;font-size:10.5px;color:var(--fg2);font-variant-numeric:tabular-nums;letter-spacing:0}
+.hgrid .ac .m{display:block;font-style:normal;font-size:10px;color:var(--ok)}
+.hgrid .ac.fut{cursor:default;background:repeating-linear-gradient(135deg,#fff,#fff 4px,#f7f7f9 4px,#f7f7f9 8px)}
+.hgrid .tot{min-width:3.4em;font-size:12px;color:var(--fg2);background:#fafbfc}
+/* 勤務の種類の色（予定・実績で同じ） */
+.c-day{color:#0b4ea2}.hgrid .pc.c-day{background:#eef4ff}
+.c-early{color:#0b5e55}.hgrid .pc.c-early{background:#e6f5f3}
+.c-late{color:#6b4a00}.hgrid .pc.c-late{background:#fff6dc}
+.c-night{color:#3b2a8a}.hgrid .pc.c-night{background:#ece9fb}
+.c-ake{color:var(--fg3)}.hgrid .pc.c-ake{background:#f4f4f6}
+.c-rest{color:var(--fg3)}.hgrid .pc.c-rest{background:#f4f4f6}
+.c-lv{color:var(--ok)}.hgrid .pc.c-lv,.hgrid .ac.c-lv{background:var(--ok-bg)}
+.c-abs{color:var(--no)}.hgrid .ac.c-abs{background:var(--gray-50)}
+.hgrid .ac.bad{background:var(--back-bg);box-shadow:inset 0 -3px 0 var(--back)}
+.hgrid .ac.pend{background:var(--wait-bg);box-shadow:inset 0 -3px 0 var(--wait-line)}
+.hgrid .ac.warn{box-shadow:inset 0 -3px 0 var(--wait-line)}
+.hgrid .ac.diff::after{content:"";position:absolute;inset:3px;border:1.5px dashed var(--gray-420);border-radius:4px;pointer-events:none}
+.hgrid .ac.hol b::after{content:"休出";display:block;font-size:9.5px;color:var(--key);font-weight:700}
+.hgrid .ac:hover:not(.fut){outline:2px solid var(--key);outline-offset:-2px}
+.hlegend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 20px 14px;font-size:12px;color:var(--fg2)}
+.hlegend span{display:inline-flex;align-items:center;gap:6px}
+.hlegend i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line)}
+.hlegend i.c-day{background:#eef4ff}.hlegend i.c-early{background:#e6f5f3}.hlegend i.c-late{background:#fff6dc}.hlegend i.c-night{background:#ece9fb}.hlegend i.c-rest{background:#f4f4f6}.hlegend i.c-lv{background:var(--ok-bg)}
+.hlegend i.bad{background:var(--back-bg);box-shadow:inset 0 -3px 0 var(--back)}.hlegend i.pend{background:var(--wait-bg);box-shadow:inset 0 -3px 0 var(--wait-line)}.hlegend i.diff{border:1.5px dashed var(--gray-420)}
+.hgtools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:0 20px 12px}
+.filebtn{cursor:pointer}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:4px 12px;font-size:13px;min-height:34px;color:var(--fg2)}
+.seg button+button{border-left:1px solid var(--line-strong)}
+.seg button.on{background:var(--key);color:#fff;font-weight:700}
+tr.flash td{animation:flash 1.6s ease}
+@keyframes flash{0%,40%{background:var(--yellow-100)}100%{background:inherit}}
+.planimp{border:2px solid var(--key);margin:0 20px 14px}
+.planimp .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+
+/* 本人のカード（有給・時間外・働き方の見張り・代休）を2列に */
+.cards2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:16px}
+.cards2>.panel{margin:0}
+.wtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
+.wtile{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.wtile b{font-size:22px;line-height:1.3}
+.wtile b small{font-size:13px;font-weight:400;margin-left:2px}
+.wtile .sub{font-size:12px}
+.wtile.bad{border-color:var(--back-line);background:var(--back-bg)}
+.wtile.bad b{color:var(--back)}
+.compc table{width:100%;margin-top:10px}
+.confp.ok{border-left:4px solid var(--ok-mark)}
+.confp .lvrow{margin-top:4px}
+
+/* 期日のある用事（メニューの上・ホーム） */
+.ndue{margin:0 0 4px;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.ndue .ngroup{padding-top:4px;color:var(--back)}
+#nav button.nduei{min-height:52px;align-items:center;background:var(--wait-bg);margin-bottom:4px;border:1px solid var(--wait-line)}
+#nav button.nduei:hover{background:var(--yellow-100)}
+#nav button.nduei .nl{display:flex;flex-direction:column;line-height:1.3;flex:1;min-width:0}
+#nav button.nduei .nl small{font-size:12px;color:var(--fg2);font-weight:400}
+#nav button.nduei .lbl{margin-left:auto;flex:none}
+.duep .ph2 h2{display:flex;align-items:center;gap:8px}
+.duel{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.duei{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;text-align:left}
+.duei:hover{border-color:var(--key);background:var(--key-soft)}
+.duei .si{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none}
+.duei .si.back{background:var(--back-bg);color:var(--back)}.duei .si.wait{background:var(--wait-bg);color:var(--wait)}
+.duei .dl{flex:1;min-width:0;display:flex;flex-direction:column}
+@media (max-width:760px){
+  .cards2{grid-template-columns:1fr}
+  .hgrid .nm{min-width:5.5em;max-width:5.5em;font-size:12px;padding:4px 6px}
+  .hgrid .rl{left:5.5em;min-width:2.6em}
+  .hgrid.noname .rl{left:0}
+  .hgtools,.hlegend{padding-left:16px;padding-right:16px}
+  .planimp{margin:0 16px 14px}
+}
+@media (max-width:1280px) and (min-width:761px){
+  .cards2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+}
+tr.hidefut{display:none}
+.futmore{padding:8px 16px;border-top:1px solid var(--line)}
+#nav button.nduei .dlb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nav button.nduei small b{font-weight:700}#nav button.nduei small b.back{color:var(--back)}#nav button.nduei small b.wait{color:var(--wait)}
+.teamt td small{white-space:nowrap}
+/* 名前の列・予定/実績の列の幅は px で固定（文字の大きさがちがっても、ずれないように） */
+.hgrid .nm{min-width:112px;max-width:112px;width:112px}
+.hgrid .rl{left:112px;min-width:40px;width:40px}
+@media (max-width:760px){.hgrid .nm{min-width:84px;max-width:84px;width:84px}.hgrid .rl{left:84px;min-width:34px;width:34px}}
+.hgrid.noname .rl{left:0}
+.hgrid .prow .nm{border-bottom-color:#fff;vertical-align:bottom;padding-bottom:0}
+.hgrid .arow .nm2{vertical-align:top}
+.hgrid .prow:not(.only) .nm .sub{display:none}
+.hgrid .nm{background-clip:padding-box}.hgrid table{background:#fff}
+
+/* ==============================================================   見た目の手直し（12/1）：並びや操作は変えず、色・余白・文字・ボタン・表をそろえる。
+   市販の勤怠・ワークフローの画面のように、落ち着いた背景・やわらかい影・読みやすい表にする。
+   ===================================================================== */
+:root{
+  --bg:#f3f5f8; --line:#e4e7ec; --line-soft:#eef0f3;
+  --fg:#1f2733; --fg2:#566070; --fg3:#6b7482;
+  --card-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
+  --card-shadow-hover:0 4px 10px rgba(16,24,40,.08),0 2px 4px rgba(16,24,40,.05);
+}
+body{background:var(--bg);color:var(--fg)}
+h1{font-size:26px;letter-spacing:.01em}
+.phead{margin-bottom:20px}
+.phead p,.phead .sub{color:var(--fg2)}
+/* 箱 */
+.panel{border-color:var(--line);border-radius:14px;box-shadow:var(--card-shadow)}
+.panel-h{background:#fbfcfd;border-bottom-color:var(--line);padding:14px 24px;min-height:60px}
+.panel-h h2,.ph2 h2{font-size:17px;letter-spacing:.01em}
+.panel > h2{font-size:18px}
+.pfoot{color:var(--fg3)}
+/* 数字のカード */
+.sumc{border-color:var(--line);border-radius:14px;box-shadow:var(--card-shadow);transition:box-shadow .15s,transform .15s,border-color .15s}
+.sumc:not([data-a=noop]):hover{box-shadow:var(--card-shadow-hover);transform:translateY(-1px);border-color:var(--blue-200)}
+.sumc .si{border-radius:12px}
+/* ボタン：下線はリンクだけ。ボタンは色で押せることを示す */
+.btn{border-radius:8px;transition:background .12s,box-shadow .12s,border-color .12s}
+.btn:hover{text-decoration:none}
+.btn:not(.primary):not(.text):not(:disabled){border-color:#9aa9d8;color:var(--key)}
+.btn:not(.primary):not(.text):not(:disabled):hover{border-color:var(--key);background:var(--key-soft)}
+.btn.primary{box-shadow:0 1px 2px rgba(0,23,193,.25)}
+.btn.primary:hover{box-shadow:0 3px 8px rgba(0,23,193,.25)}
+.btn.danger:not(:disabled){border-color:var(--back-line);color:var(--back)}
+.btn.text{text-decoration:underline}
+.btn.sm{border-radius:7px}
+/* 印（ラベル） */
+.lbl{border-radius:999px;padding:2px 10px;font-weight:700}
+.lbl.sm,.lbl.line{padding:0 8px}
+.lbl.line{border-color:var(--line)}
+/* 表 */
+th{background:#f7f8fa;color:var(--fg2);font-size:13px;letter-spacing:.03em;border-bottom:1px solid var(--line);padding:10px 16px}
+td{border-bottom-color:var(--line-soft)}
+tbody tr:last-child td{border-bottom:0}
+tr.click:hover td{background:#f5f8ff}
+.tlink{color:var(--link)}
+/* 入力 */
+input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{border-color:#8d95a1;border-radius:8px}
+input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,select:focus,textarea:focus{border-color:var(--key)}
+/* お知らせの帯・案内 */
+.alert{border-radius:14px;box-shadow:var(--card-shadow)}
+.panel.tip,.guide{border-radius:14px}
+/* 左のメニュー */
+.side{background:#fff;border-right-color:var(--line)}
+#nav button{border-radius:10px;color:#2b3442}
+#nav button:hover{background:#f1f4f9}
+#nav button[aria-current=page]{background:var(--key-soft)}
+#nav button.ncreate{border-radius:10px;box-shadow:0 2px 6px rgba(0,23,193,.22)}
+.ngroup{font-size:12px;letter-spacing:.08em;color:var(--fg3)}
+/* 上の帯 */
+.bar{box-shadow:0 1px 0 var(--line)}
+.qcard{border-radius:12px}
+/* 勤務の表 */
+.wtable td{font-size:14px}
+.wtable tr.today td{background:#f5f8ff}
+/* スマホ */
+@media (max-width:760px){
+  h1{font-size:22px}
+  .panel{border-radius:12px}
+  .panel-h{padding:12px 16px;min-height:52px}
+  .sumc{border-radius:12px}
+}
+.cards2>.panel{min-width:0}.cards2 .ph2{flex-wrap:wrap}
+=======
 /* 出張：旅行代理店への手配（12/1） */
 .trip h2 .ic,.trip h2 svg{vertical-align:-3px;margin-right:6px}
 .trip .tsteps{margin:0;padding-left:1.4em;font-size:14px;line-height:1.7;color:var(--fg2)}
@@ -1423,3 +1616,4 @@ table.pmt{border-collapse:separate;border-spacing:0;width:max-content;min-width:
   .nmdetail .actbar{padding:0 16px 16px}
   .nmbulk{margin:0 16px 12px}
 }
+.compc .dtable{margin-top:10px}.compc .dtable table{margin-top:0}
