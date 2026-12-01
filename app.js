@@ -484,6 +484,57 @@ function navHtml() {
   return main + sub;
 }
 
+
+// ---------------------------------------------------------------- メニューの整理案（12/1 試し：?menu=new）
+// 似た項目を1つにまとめ、中はタブで切り替える。「申請する」は「申請・決裁」の中の最初のタブ。
+// 12/2 折りたたみのメニューを標準にした。?menu=old で前のメニューに戻せる（この端末だけ）。
+const MENU_NEW = (() => { try { const q = new URLSearchParams(location.search).get('menu'); if (q) localStorage.setItem('ringi_menu', q); return (q || localStorage.getItem('ringi_menu') || 'new') !== 'old'; } catch (_) { return true; } })();
+// 管理者（所属長・総務・経理など）にだけ出るものには「管理者用」の印（12/2 あがさん）
+const MGR_VIEWS = new Set(['wait', 'done', 'away', 'budget', 'buy', 'team', 'ot', 'all', 'admin', 'audit', 'cards', 'nmAdmin', 'dorm', 'agents', 'perm']);
+const mgrTag = (sm = false) => `<span class="mgrtag ${sm ? 'sm' : ''}" title="一般の職員には出ません">管理者用</span>`;
+function hubDefs() {
+  const ap = isApprover(), w = waitingForMe().length, back = S.ringi.filter(r => isMine(r) && r.status === 'back').length, todo = myTodo();
+  const bd = (n, t, c = 'warn') => n ? `<span class="badge ${c}" title="${t}">${n}</span>` : '';
+  const hr = S.hrReady ? (() => { const pend = S.procs.filter(p => (p.staff_id === S.me.id && p.status === 'input') || (can('hr') && p.status === 'check')).length;
+    const sign = S.contracts.filter(c => c.staff_id === S.me.id && c.status === 'sent').length, lic = S.lics.filter(l => l.staff_id === S.me.id && l.expires_on && daysTo(l.expires_on) <= 30).length;
+    const sv = S.surveys.filter(v => surveyOpen(v) && surveyFor(v) && !svAnswered(v)).length, run = stressRun(), st = run && !myStress(run) && !futureHire(S.me.id) ? 1 : 0;
+    return { n: pend + sign + lic + sv + st, views: [
+      [S.procs.some(p => p.staff_id === S.me.id) || can('hr'), 'hr', '入職・退職'], [S.contracts.some(c => c.staff_id === S.me.id) || can('hr'), 'contracts', '雇用契約'],
+      [S.nmReady, 'nenmatsu', '年末調整'], [true, 'lics', '資格・免許'], [true, 'survey', 'アンケート'], [S.stressRuns.length > 0, 'stress', 'ストレスチェック']] }; })() : null;
+  const hubs = [
+    { k: 'home', label: 'ホーム', ic: 'home', views: [[true, 'home', 'ホーム']] },
+    { k: 'req', label: '申請・購入', ic: 'doc', badge: bd(w + back, '決裁待ち・差し戻し', w ? '' : 'warn'), views: [[true, 'new', '新しく申請する'], [true, 'list', 'わたしの申請', bd(back, '差し戻し')], [ap, 'wait', '決裁待ち', bd(w, '決裁待ち', '')], [ap, 'done', '決裁した履歴'], [S.extraReady && (ap || S.me.is_soumu), 'away', '留守の代わり'],
+      [S.extraReady && (S.me.is_soumu || S.me.is_boss || can('budget')), 'budget', '部署の予算'], [S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()), 'buy', '購入の進み']], first: ap && w ? 'wait' : 'list' },
+    { k: 'work', label: '勤務・勤務予定', ic: 'clock', badge: bd(todo, '確かめること'), views: [[S.workReady, 'work', 'わたしの勤務', bd(todo, '確かめること')], [S.workReady && canTeam(), 'team', '部署の勤務表'], [S.flowReady && (S.me.is_soumu || S.me.is_boss), 'ot', '働き方の見張り']] },
+    ...(hr ? [{ k: 'hr', label: '手続き', ic: 'user', badge: bd(hr.n, 'やること'), views: hr.views }] : []),
+    { k: 'info', label: 'お知らせ・院内', ic: 'mega', badge: bd(bulToRead().length, '読んでほしい'), views: [[S.boardReady, 'board', 'お知らせ', bd(bulToRead().length, '読んでほしい')], [S.boardReady, 'book', '部屋・物の予約'], [S.boardReady, 'docs', '文書'], [S.boardReady, 'ask', '規程の質問']] },
+    { k: 'org', label: '組織図', ic: 'org', views: [[true, 'org', '組織図']] },
+    { k: 'admin', label: S.me.is_soumu ? '総務の管理' : '管理', ic: 'admin', views: [[can('all'), 'all', '全体の一覧'], [can('types') || can('reset'), 'admin', '種類と回る順番'], [S.flowReady && can('audit'), 'audit', '監査の記録'],
+      [S.hrReady && can('cards'), 'cards', 'カードと端末'], [S.nmReady && can('nenmatsu'), 'nmAdmin', '年末調整の受付'], [S.dormReady && can('dorm'), 'dorm', '寮の火災保険'], [S.tripReady && can('trip'), 'agents', '旅行代理店'], [S.permReady && can('perm'), 'perm', '使える機能']] },
+    { k: 'help', label: '使い方', ic: 'info', views: [[true, 'howto', 'お試しの進め方']] },
+  ];
+  return hubs.map(h => ({ ...h, views: h.views.filter(v => v[0]).map(v => [v[1], v[2], v[3] || '']) })).filter(h => h.views.length);
+}
+const hubOf = v => hubDefs().find(h => h.views.some(x => x[0] === v));
+function navHtmlNew() {
+  // パソコン：大きなまとまりを押すと下に小項目が開き、小項目を押すと右の画面が変わる。スマホ：下のタブ＋「その他」。
+  const hs = hubDefs(), curHub = S.open ? null : hubOf(S.view)?.k || 'home', open = S.hubOpen || (S.hubOpen = {});
+  const tabK = ['home', 'req', 'work', 'info'];
+  const one = h => h.views.length === 1;
+  const btn = h => { const isOpen = !one(h) && (open[h.k] ?? curHub === h.k);
+    return `<div class="hubg ${isOpen ? 'open' : ''} ${curHub === h.k ? 'cur' : ''}"><button type="button" class="hub hub-${h.k} ${tabK.includes(h.k) ? 'tab' : ''}" ${one(h) ? `data-nav="${h.views[0][0]}"` : `data-a="hubT" data-k="${h.k}" data-first="${h.first || h.views[0][0]}" aria-expanded="${isOpen}"`} ${curHub === h.k && (one(h) || !isOpen) ? 'aria-current="page"' : ''}>${icon(h.ic)}<span class="nl">${h.label}</span>${h.k === 'admin' ? mgrTag(true) : ''}<span class="ns">${({ home: 'ホーム', req: '申請', work: '勤務', info: 'お知らせ' })[h.k] || h.label}</span>${isOpen ? '' : h.badge || ''}${one(h) ? '' : `<span class="hchev">${icon('chevr')}</span>`}</button>
+      ${isOpen ? `<div class="hubsub">${h.views.map(([v, l, b]) => `<button type="button" data-nav="${v}" ${S.view === v && !S.open ? 'aria-current="page"' : ''}><span class="nl">${esc(l)}</span>${h.k !== 'admin' && MGR_VIEWS.has(v) ? mgrTag(true) : ''}${b}</button>`).join('')}</div>` : ''}</div>`; };
+  const dues = nowDue();
+  const main = `<div class="nmain">${hs.filter(h => tabK.includes(h.k)).map(btn).join('')}
+    <button type="button" class="tab nmorebtn" data-a="more" aria-expanded="${S.moreOpen}">${icon('more')}<span class="nl">その他</span>${dues.length ? `<span class="badge warn">${dues.length}</span>` : ''}</button></div>`;
+  const sub = `<div class="nsub ${S.moreOpen ? 'open' : ''}">${dueNav(dues)}${hs.filter(h => !tabK.includes(h.k)).map(btn).join('')}</div>`;
+  return main + sub;
+}
+function hubTabs() {
+  if (!MENU_NEW || S.open) return '';
+  const h = hubOf(S.view); if (!h || h.views.length < 2) return '';
+  return `<nav class="hubtabs" aria-label="${esc(h.label)}">${h.views.map(([v, l]) => `<button type="button" data-nav="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${esc(l)}</button>`).join('')}</nav>`;
+}
 let lastKey = '';
 function render() {
   if (!S.me) return;
@@ -491,13 +542,14 @@ function render() {
   $('#bar').hidden = false; $('#navbar').hidden = false;
   $('#me').innerHTML = `${avatar(S.me.id)}<span class="nmt"><b>${esc(S.me.name)}</b><span>${esc(S.me.dept)}・${esc(titleOf(S.me))}</span></span>`;
   renderBell(); punchChip();
-  $('#qc').innerHTML = quickCards(); $('#qc').hidden = false;   // 上の帯の件数（どの画面でも見える）。ホームの「やること」は、その中身を順に並べたもの（12/1 あがさん「上のカードはわかりやすい」で戻した）
-  $('#nav').innerHTML = navHtml();
+  $('#qc').innerHTML = quickCards(); $('#qc').hidden = HOME_ALT === 'd' && (S.view === 'home') && !S.open;   // 案D：ホームでは同じ数字のタイルがあるので、上の帯は出さない   // 上の帯の件数（どの画面でも見える）。ホームの「やること」は、その中身を順に並べたもの（12/1 あがさん「上のカードはわかりやすい」で戻した）
+  $('#nav').innerHTML = MENU_NEW ? navHtmlNew() : navHtml();
+  document.body.classList.toggle('menu-new', MENU_NEW);
   document.body.classList.toggle('more-open', S.moreOpen);
   renderNotes();
   const r = S.open ? R(S.open) : null;
   const key = r ? 'r' + r.id : S.view + (S.edit || '') + (S.view === 'new' ? S.step : '');
-  $('#view').innerHTML = r ? detail(r) : (VIEWS[S.view] || VIEWS.home)();
+  $('#view').innerHTML = r ? detail(r) : hubTabs() + (VIEWS[S.view] || VIEWS.home)();
   if (key !== lastKey) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); lastKey = key; }
   if ($('#nf')) { updateForm(true); renderPick(); }
 }
@@ -633,7 +685,13 @@ function howtoTip() {
 }
 
 // ホーム：決裁する人は「決裁待ち」、職員は「わたしの申請」の進み具合
-VIEWS.home = function () { return isApprover() ? inbox(true) : staffHome(); };
+VIEWS.home = function () {
+  if (!isApprover()) return staffHome();
+  if (!['a', 'b', 'c', 'd'].includes(HOME_ALT)) return inbox(true);
+  const [h0, h1] = inbox('alt').split('<!--/head-->');   // 見出しと本体を分ける
+  if (HOME_ALT === 'a' || HOME_ALT === 'd') return homeAlt(HOME_ALT, pageHead(`${esc(S.me.name)} さん`, todayLabel()), '');
+  return homeAlt(HOME_ALT, h0, h1 + myReqMini());
+};
 VIEWS.wait = function () { return inbox(false); };
 
 function inbox(withMinis) {
@@ -652,7 +710,7 @@ function inbox(withMinis) {
   const covering = todayAway().filter(a => a.deputy_id === S.me.id);
   const myAway = S.away.filter(a => a.staff_id === S.me.id && a.to_d >= todayYmd());
   return `
-  ${pageHead('決裁待ち', `あなた（${esc(myPost)}）の承認を待っている申請です。待っている日数が長い順に並んでいます。`, S.extraReady ? `<button class="btn" type="button" data-nav="away">${icon('swap')}留守のときの代わり</button>` : '')}
+  ${pageHead('決裁待ち', `あなた（${esc(myPost)}）の承認を待っている申請です。待っている日数が長い順に並んでいます。`, S.extraReady ? `<button class="btn" type="button" data-nav="away">${icon('swap')}留守のときの代わり</button>` : '')}<!--/head-->
   ${withMinis ? homePunchTop() + todoPanel() + homePunchBottom() : ''}
   ${withMinis ? '' : covering.map(a => `<section class="alert info"><span class="ai">${icon('swap')}</span><div class="ax"><b>${esc(P(a.staff_id).name)}さんの留守中（${md(a.to_d)}まで）、${esc(P(a.staff_id).name)}さんの決裁をあなたが代わりにできます</b><p>下の決裁待ちに「${esc(P(a.staff_id).name)}さんの代わり」として並んでいます。${a.note ? '理由：' + esc(a.note) : ''}</p></div></section>`).join('')}
   ${withMinis ? '' : myAway.map(a => `<section class="alert wait"><span class="ai">${icon('cal')}</span><div class="ax"><b>${md(a.from_d)}〜${md(a.to_d)} は留守の設定です（代わり：${esc(P(a.deputy_id).name)}さん）</b><p>その間に届いた申請は、${esc(P(a.deputy_id).name)}さんも承認できます。</p></div><button class="btn" type="button" data-nav="away">変える</button></section>`).join('')}
@@ -665,10 +723,151 @@ function inbox(withMinis) {
       : list.some(canBulk) ? `<p class="bulkhint">${icon('info')}休み・勤務の申請は、左のチェックを付けるとまとめて承認できます。お金のかかる申請は、1件ずつ中身を見て承認します。</p>` : ''}
   </section>
   ${stuck.length ? `<section class="panel flush"><div class="panel-h"><h2>止まっている申請（3日以上）</h2><span class="sub">いまの段の人へ、自動で催促のお知らせが届きます（1日1回）</span></div>${rows(stuck, '', { wait: true })}</section>` : ''}
-  ${withMinis ? myReqMini() + howtoTip() : ''}`;
+  ${withMinis === 'alt' ? '' : withMinis ? myReqMini() + howtoTip() : ''}`;
 }
 
+
+// ---------------------------------------------------------------- ホームの案（12/1 試し：?home=a / b / c で切り替え。選んでもらったら1つに決める）
+// 12/2 あがさん「わりといいんじゃない？」で、案D（AとCを合わせた形）を標準にした。?home=old で前のホームに戻せる（この端末だけ）。
+const HOME_ALT = (() => { let v = ''; try { const q = new URLSearchParams(location.search).get('home'); if (q) localStorage.setItem('ringi_home_alt', q); v = (q || localStorage.getItem('ringi_home_alt') || '').toLowerCase(); } catch (_) { v = ''; } return v === 'old' ? '' : v || 'd'; })();
+const WDJ = ['日', '月', '火', '水', '木', '金', '土'];
+const wdOf = ymd => new Date(`${ymd}T12:00:00+09:00`).getDay();
+const hText = m => m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + '分' : ''}` : `${m}分`;
+// 今月の勤務の数字（本人）
+function myMonthNums() {
+  if (!S.workReady) return null;
+  const ym = todayYmd().slice(0, 7), sm = monthSum(S.me.id, ym), ls = S.extraReady ? leaveStat(S.me.id) : null;
+  const cs = S.planReady ? compStat(S.me.id) : null, ws = S.planReady ? watchStat(S.me.id, ym) : null;
+  return { ym, sm, ls, cs, ws, otPct: Math.min(100, Math.round(sm.ot / Math.max(1, OT.month) * 100)) };
+}
+function wMonth() {
+  const n = myMonthNums(); if (!n) return '';
+  const row = (l, v, extra = '') => `<div class="wr"><span class="wl">${l}</span><b class="wv num">${v}</b>${extra}</div>`;
+  return `<section class="panel wid"><div class="wh"><h3>${icon('clock')}今月の勤務</h3><button class="btn text sm" type="button" data-nav="work">くわしく</button></div>
+    ${row('出勤した日', `${n.sm.workDays}<small>日</small>`)}
+    ${row('時間外', hText(n.sm.ot), `<span class="wbar ${n.otPct >= 80 ? 'warn' : ''}"><i style="width:${n.otPct}%"></i></span><span class="wsub">上限 ${OT.month / 60}時間</span>`)}
+    ${n.ls ? row('有給の残り', `${dtxt(n.ls.left)}<small>日</small>`, n.ls.granted >= 10 && n.ls.taken < 5 ? `<span class="wsub back">年5日まで あと${dtxt(5 - n.ls.taken)}日</span>` : '') : ''}
+    ${n.cs ? row('代休の残り', `${n.cs.left}<small>日</small>`) : ''}
+    ${n.ws ? row('夜勤', `${Math.max(n.ws.night, n.ws.pNight)}<small>回</small>`, `<span class="wsub">月${GAP.nightN}回まで</span>`) : ''}
+  </section>`;
+}
+// この先7日の予定
+function weekCells(n = 7) {
+  const t = todayYmd();
+  return Array.from({ length: n }, (_, i) => addDays(t, i)).map(d => {
+    const pl = S.planReady ? planOf(S.me.id, d) : null, c = pl?.code || '', wd = wdOf(d);
+    return `<div class="wkc ${d === t ? 'today' : ''} ${wd === 0 ? 'sun' : wd === 6 ? 'sat' : ''}"><span class="wkd">${+d.slice(8)}<small>${WDJ[wd]}</small></span><b class="wkp c-${PLAN_CLS[c] || 'none'}">${c ? esc(c) : '—'}</b></div>`;
+  }).join('');
+}
+function wWeek() {
+  if (!S.workReady || !S.planReady) return '';
+  return `<section class="panel wid"><div class="wh"><h3>${icon('cal')}この先の予定</h3><button class="btn text sm" type="button" data-nav="work">勤務表</button></div><div class="wk">${weekCells()}</div></section>`;
+}
+// お知らせ（新しいもの4件）
+function wNews(n = 4) {
+  if (!S.boardReady) return '';
+  const list = S.bul.filter(b => bulLive(b) && isBulTarget(b)).sort((a, b) => b.id - a.id).slice(0, n);
+  return `<section class="panel wid"><div class="wh"><h3>${icon('mega')}お知らせ</h3><button class="btn text sm" type="button" data-nav="board">すべて</button></div>
+    ${list.length ? `<ul class="wn">${list.map(b => `<li class="click" data-a="goBul" data-b="${b.id}">${b.need_read && !bulRead(b) && b.author_id !== S.me.id ? '<i class="dot" title="まだ読んでいない"></i>' : '<i class="dot off"></i>'}<span class="wt">${esc(b.title)}</span><span class="wd num">${fmtDay(b.created_at)}</span></li>`).join('')}</ul>` : '<p class="sub wpad">いまお知らせはありません</p>'}</section>`;
+}
+// 部署の今日（所属長・総務）
+function wTeam(deptId) {
+  if (!S.workReady || !canTeam()) return '';
+  const d0 = teamDepts()[0]; if (!d0) return '';
+  const did = deptId || (S.teamDept && teamDepts().some(d => d.id === S.teamDept) ? S.teamDept : d0.id);
+  const t = todayYmd(), people = S.staff.filter(x => x.dept_id === did);
+  const dn = deptById(did)?.name || d0.name;
+  // 勤務ごとに名前を並べる（12/2 あがさん「部署の今日は出勤者の名前が出るように」）。打刻した人には印、出勤の時間なのに打刻がない人は赤。
+  const by = {}; let inN = 0, needN = 0;
+  people.forEach(x => { const pl = S.planReady ? planOf(x.id, t) : null, c = pl?.code || '予定なし', w = workOf(x.id, t), sh = planShift(pl);
+    const late = !w && sh && !['休み', '有給', '明け'].includes(c) && Date.now() >= atOf(t, sh.start_t);
+    if (w) inN++; else if (late) needN++;
+    (by[c] = by[c] || []).push(`<span class="wnm ${w ? 'in' : late ? 'late' : ''}" title="${w ? '出勤の打刻あり' : late ? '出勤の時間ですが、打刻がありません' : ''}">${esc(x.name.split(' ')[0])}${w ? icon('check') : ''}</span>`); });
+  const order = [...PLAN_CODES.map(x => x[0]), '予定なし'].filter(c => by[c]);
+  return `<section class="panel wid wteam"><div class="wh"><h3>${icon('cal')}部署の今日<small>${esc(dn)}・${md(t)}</small>${mgrTag()}</h3>${deptId ? '' : '<button class="btn text sm" type="button" data-nav="team">部署の勤務表</button>'}</div>
+    <div class="wrows">${order.map(c => `<div class="wrow"><span class="wchip c-${PLAN_CLS[c] || 'none'}">${esc(c)} <b class="num">${by[c].length}</b></span><span class="wnms">${by[c].join('')}</span></div>`).join('')}</div>
+    <div class="wfoot">出勤の打刻 <b class="num">${inN}</b>人${needN ? `<span class="wsub back">（まだ ${needN}人）</span>` : ''}</div></section>`;
+}
+// 数字のタイル（案B）
+function homeTiles() {
+  const ap = isApprover(), w = ap ? waitingForMe() : [], back = S.ringi.filter(x => isMine(x) && x.status === 'back').length;
+  const wc = myWorkChecks().length, due = nowDue(), late = due.filter(x => x.due && daysTo(x.due) <= 3).length, un = bulToRead().length;
+  const tl = (ic, cls, l, n, sub, nav) => `<button type="button" class="htile ${n ? cls : 'zero'}" ${nav}><span class="hti">${icon(ic)}</span><span class="htl">${l}</span><b class="htv num">${n}<small>件</small></b><span class="hts">${sub}</span></button>`;
+  return `<div class="htiles">
+    ${ap ? tl('inbox', w.some(x => waitDays(x) >= 3) ? 'back' : 'turn', `決裁待ち${mgrTag(true)}`, w.length, `3日以上 ${w.filter(x => waitDays(x) >= 3).length}件`, 'data-nav="wait"') : ''}
+    ${tl('undo', 'back', '差し戻し', back, '直して出し直す', 'data-nav="list" data-lf="back"')}
+    ${S.workReady ? tl('warn', 'back', '勤務の確かめ', wc, '打刻・ずれ・本人確認', 'data-nav="work" data-to="dayList"') : ''}
+    ${tl('clock', late ? 'back' : 'wait', '期日の用事', due.length, late ? `3日以内 ${late}件` : 'アンケート・年末調整など', 'data-nav="todo"')}
+    ${S.boardReady ? tl('mega', 'info', 'お知らせ', un, 'まだ読んでいないもの', 'data-nav="board"') : ''}
+  </div>`;
+}
+// 今日の帯（案C）
+function todayBand() {
+  const t = todayYmd(), pl = S.planReady ? planOf(S.me.id, t) : null, sh = planShift(pl), st = S.workReady ? myOpenWork() : null, n = myMonthNums();
+  const pv = st?.state === 'in' ? `出勤 ${hmOf(Date.parse(st.w.in_at))}（勤務中）` : st?.state === 'done' ? `出勤 ${hmOf(Date.parse(st.w.in_at))}・退勤 ${hmOf(Date.parse(st.w.out_at))}` : needPunch() ? '<span class="txtback">まだ打刻していません</span>' : 'まだ打刻していません';
+  return `<section class="panel tband">
+    <div class="tb1"><span class="tbl">今日の勤務</span><b class="tbv">${pl ? esc(pl.code) : '予定なし'}${sh ? `<small class="num"> ${shiftTime(sh)}</small>` : ''}</b><span class="tbs">${pv}</span></div>
+    ${S.planReady ? `<div class="tb2"><span class="tbl">この先の予定</span><div class="wk sm">${weekCells(7)}</div></div>` : ''}
+    ${n ? `<div class="tb3"><div><span class="tbl">今月の時間外</span><b class="num">${hText(n.sm.ot)}</b></div>${n.ls ? `<div><span class="tbl">有給の残り</span><b class="num">${dtxt(n.ls.left)}日</b></div>` : ''}${n.cs ? `<div><span class="tbl">代休の残り</span><b class="num">${n.cs.left}日</b></div>` : ''}</div>` : ''}
+  </section>`;
+}
+
+// カード型（案A）：お知らせ・決裁待ち・勤務の確かめ などを、件数と中身の先頭が見えるカードで並べる
+function myWorkChecks() {
+  if (!S.workReady) return [];
+  const t = todayYmd(), out = [];
+  const np = needPunch(); if (np) out.push({ t: '今日の出勤の打刻がまだです', sub: np.text || 'カードをかざしてください', cls: 'wait', attr: 'data-nav="work"' });
+  for (let i = 1; i <= 45 && out.length < 6; i++) { const d = addDays(t, -i); const x = dayInfo(S.me.id, d);
+    x.todo.forEach(k => out.push({ t: k.t, sub: `${md(d)}（${WDJ[wdOf(d)]}）`, cls: 'back', attr: 'data-nav="work" data-to="dayList"' })); }
+  confirmTodo(S.me.id).forEach(ym => out.push({ t: `${+ym.slice(5)}月の勤務の確認（本人確認）`, sub: `${md(confirmDue(ym))}まで`, cls: 'wait', attr: 'data-nav="work"' }));
+  return out;
+}
+function hcard(o) {
+  const n = o.n ?? o.items.length, more = Math.max(0, n - (o.max || 3));
+  return `<section class="panel hcard ${n ? o.cls || '' : 'zero'} ${o.wide ? 'wide' : ''}"><div class="hch">
+      <span class="si ${n ? o.cls || 'info' : 'info'}">${icon(o.ic)}</span><h3>${o.title}</h3>${o.noCount ? '' : `<b class="hcn num">${n}<small>件</small></b>`}</div>
+    ${o.body != null ? o.body : n ? `<ul class="hcl">${o.items.slice(0, o.max || 3).map(x => `<li class="click" ${x.attr || ''}>${x.dot ? '<i class="dot"></i>' : ''}<span class="hct">${esc(x.t)}</span>${x.sub ? `<span class="hcs">${x.sub}</span>` : ''}${x.qa || ''}</li>`).join('')}</ul>` : `<p class="hc0">${o.empty || 'ありません'}</p>`}
+    ${o.foot ? `<div class="hcf"><button class="btn text sm" type="button" ${o.foot[1]}>${more ? `ほか${more}件 ・ ` : ''}${o.foot[0]}</button></div>` : ''}</section>`;
+}
+function homeCards(withTiles) {
+  const ap = isApprover(), cards = [];
+  const G = g => { cards.push(`<!--${g}-->`); };
+  if (ap) { G('act'); const w = waitingForMe().sort((a, b) => waitDays(b) - waitDays(a));
+    cards.push(hcard({ ic: 'inbox', cls: w.some(x => waitDays(x) >= 3) ? 'back' : 'turn', title: `決裁待ち${mgrTag()}`, items: w.map(x => ({ t: x.title, sub: `${esc(P(x.owner_id).name)}・${waitDays(x) ? waitDays(x) + '日待ち' : '今日'}`, attr: `data-open="${x.id}"`,
+      qa: canBulk(x) ? `<button type="button" class="btn sm primary tq" data-a="quickOk" data-id="${x.id}">承認</button>` : '' })), foot: ['決裁待ちの一覧', 'data-nav="wait"'], empty: 'いま決裁を待っている申請はありません' })); }
+  const back = S.ringi.filter(x => isMine(x) && x.status === 'back');
+  const mine = S.ringi.filter(x => isMine(x) && (x.status === 'back' || x.status === 'wait')).sort((a, b) => (a.status === 'back' ? 0 : 1) - (b.status === 'back' ? 0 : 1) || b.id - a.id);
+  G('act'); cards.push(hcard({ ic: back.length ? 'undo' : 'doc', cls: back.length ? 'back' : 'turn', title: back.length ? `わたしの申請<span class="hcx back">差し戻し ${back.length}件</span>` : 'わたしの申請（回覧中）', items: mine.map(x => ({ t: x.title, sub: x.status === 'back' ? '<span class="txtback">差し戻し</span>' : esc(curText(x)), attr: `data-open="${x.id}"` })), foot: ['わたしの申請', 'data-nav="list"'], empty: '回っている申請はありません' }));
+  const wc = myWorkChecks();
+  G('act'); if (S.workReady) cards.push(hcard({ ic: 'warn', cls: wc.length ? 'back' : '', title: '勤務の確かめ', items: wc.map(x => ({ t: x.t, sub: esc(x.sub), attr: x.attr })), foot: ['わたしの勤務', 'data-nav="work" data-to="dayList"'], empty: '届が要るずれはありません' }));
+  G('read'); if (S.boardReady) { const all = S.bul.filter(b => bulLive(b) && isBulTarget(b)).sort((a, b) => b.id - a.id), un = bulToRead();
+    cards.push(hcard({ ic: 'mega', cls: un.length ? 'info' : '', title: 'お知らせ', n: un.length, items: all.map(b => { const unread = b.need_read && !bulRead(b) && b.author_id !== S.me.id;
+      return { t: b.title, sub: fmtDay(b.created_at), dot: unread, attr: `data-a="goBul" data-b="${b.id}"`, qa: unread ? `<button type="button" class="btn sm tq" data-a="bulRead" data-b="${b.id}">読みました</button>` : '' }; }), max: 4, foot: ['お知らせ', 'data-nav="board"'], empty: 'いまお知らせはありません' })); }
+  const due = nowDue();
+  G('read'); cards.push(hcard({ ic: 'clock', cls: due.some(x => x.due && daysTo(x.due) < 0) ? 'back' : due.length ? 'wait' : '', title: '期日のある用事', items: due.map(x => ({ t: x.label, sub: esc(dueWhen(x) || '期日なし'), attr: dueAttr(x) })), max: 4, foot: ['まとめて見る', 'data-nav="todo"'], empty: '期日の来ている用事はありません' }));
+  const rd = readItems().filter(x => x.kind !== 'お知らせ'), more = [...toReceive().map(x => ({ t: `届いたら「受け取った」：${x.title}`, attr: `data-open="${x.id}"` })), ...rd.map(x => ({ t: x.title, sub: esc(x.kind), attr: x.attr }))];
+  if (missApplies()) { const mi = missItems(); if (mi.length) more.unshift({ t: `まだ出していないもの ${mi.length}件`, sub: `${mgrTag(true)}出していない人の一覧`, attr: 'data-nav="todo" data-to="tdMiss"' }); }
+  G('read'); if (more.length) cards.push(hcard({ ic: 'eye', cls: 'info', title: 'そのほか', items: more, foot: ['まとめて見る', 'data-nav="todo"'] }));
+  G('today'); const tm = wTeam(); if (tm) cards.push(tm.replace('class="panel wid"', 'class="panel wid hcard"'));
+  G('today'); const mo = withTiles ? '' : wMonth(); if (mo) cards.push(mo.replace('class="panel wid"', 'class="panel wid hcard"'));   // タイルがあるときは、今月の勤務の数字はタイルに
+  G('today'); const wk = wWeek(); if (wk) cards.push(wk.replace('class="panel wid"', 'class="panel wid hcard"'));
+  if (!withTiles) return `<div class="hcards">${cards.filter(c => !c.startsWith('<!--')).join('')}</div>`;
+  // 案D（AとCを合わせた形）：すること／読むもの・期日／今日と今週 で、形と大きさを変える
+  const grp = { act: [], read: [], today: [] }; let g = 'act';
+  cards.forEach(c => { const m = /^<!--(\w+)-->$/.exec(c); if (m) g = m[1]; else grp[g].push(c); });
+  return `${grp.today.length ? `<div class="zone-today">${grp.today.join('')}</div>` : ''}
+    <div class="hzones"><div class="zone-act"><h2 class="zt">${icon('check')}あなたがすること</h2>${grp.act.join('')}</div>
+    <div class="zone-read"><h2 class="zt">${icon('eye')}読むもの・期日</h2>${grp.read.join('')}</div></div>`;
+}
+function homeAlt(kind, head, mainParts) {
+  const ap = isApprover();
+  if (kind === 'a') return `${head}${homeCards()}${homePunchBottom()}${howtoTip()}`;
+  if (kind === 'd') return `<div class="homed">${head}${homeTiles()}${homeCards(true)}${homePunchBottom()}${howtoTip()}</div>`;   // AとCの間（12/2 あがさん）：上に数字のタイル、下にカード
+  if (kind === 'b') return `${head}<div class="hgA"><div class="hcol">${mainParts}</div><aside class="hside">${wMonth()}${wWeek()}${wTeam()}${wNews()}</aside></div>${homePunchBottom()}${howtoTip()}`;
+  return `${head}${homeTiles()}<div class="hgB"><div class="hcol">${mainParts}</div><aside class="hside">${wWeek()}${wTeam()}${wNews(5)}</aside></div>${homePunchBottom()}${howtoTip()}`;
+}
 function staffHome() {
+  if (['a', 'b', 'c', 'd'].includes(HOME_ALT)) return homeAlt(HOME_ALT, pageHead(`${esc(S.me.name)} さん`, todayLabel()), HOME_ALT === 'a' || HOME_ALT === 'd' ? '' : todoPanel() + myReqMini());
   return `
   ${pageHead(`${esc(S.me.name)} さん`, `${todayLabel()}　差し戻しや、やらないといけないことは、上の「やること」にまとまって出ます。`)}
   ${homePunchTop()}
@@ -1209,8 +1408,9 @@ function monthTable(sid, ym, mine) {
 }
 const monthNav = ym => `<div class="mnav"><button class="btn sm" type="button" data-a="mprev" aria-label="前の月">${icon('back')}前の月</button><b class="num">${monthLabel(ym)}</b><button class="btn sm" type="button" data-a="mnext" ${ym >= todayYmd().slice(0, 7) ? 'disabled' : ''} aria-label="次の月">次の月${icon('chevr')}</button></div>`;
 const hmHtml = m => m >= 60 ? `${Math.floor(m / 60)}<small>時間</small>${m % 60 ? (m % 60) + '<small>分</small>' : ''}` : `${m}<small>分</small>`;
-const workSums = (sm, ls) => summary([['cal', 'turn', '出勤した日', sm.workDays, 'data-a="noop"', '日'], ['clock', 'ok', '認められた時間外', hmHtml(sm.ot), 'data-a="noop"'],
-  ...(ls ? [['star', 'wait', '有給の残り', `${dtxt(ls.left)}<small>日</small>`, 'data-a="noop"']] : []), ['info', 'back', '確かめること', sm.todo, 'data-a="noop"']]);
+// 勤務を開いたときの数字（12/2 あがさん：時間外・有給の残り・出勤した日・代休の残りは、ホームではなくここに）
+const workSums = (sm, ls, cs) => summary([['cal', 'turn', '出勤した日', sm.workDays, 'data-a="noop"', '日'], ['clock', 'ok', `認められた時間外<small class="muted">（上限 ${OT.month / 60}時間）</small>`, hmHtml(sm.ot), 'data-a="noop"'],
+  ...(ls ? [['star', 'wait', '有給の残り', `${dtxt(ls.left)}<small>日</small>`, 'data-a="noop"']] : []), ...(cs ? [['swap', 'wait', '代休の残り', `${cs.left}<small>日</small>`, 'data-a="noop"']] : []), ['info', 'back', '確かめること', sm.todo, 'data-a="noop"']]);
 // 有給の残りと、年5日の取得（10日以上付いた人は、1年に5日は取ることが決まっている）
 function leaveCard(ls, who) {
   if (!ls) return '';
@@ -1230,7 +1430,7 @@ VIEWS.work = function () {
   return `${pageHead('わたしの勤務', '出勤・退勤の打刻と、1か月の勤務です。有給・遅刻早退・時間外などの申請が決裁されると、その日に出ます。')}
   ${punchCard(false)}
   ${sm.todo ? guide(`<b>届が出ていないずれが ${sm.todo}件あります（${esc(todoBreak(sm))}）。</b>下の「1日ごとの記録」のボタンから、入力ずみの届を出せます。上長が中身を見て決めます（切り捨てはしません）。`) : ''}
-  ${workSums(sm, S.extraReady ? leaveStat(S.me.id) : null)}
+  ${workSums(sm, S.extraReady ? leaveStat(S.me.id) : null, S.planReady ? compStat(S.me.id) : null)}
   ${S.planReady ? `<section class="panel flush"><div class="panel-h"><h2>勤務表（上段が予定・下段が実績）</h2><div class="row">${planToggle()}${monthNav(ym)}</div></div>${hgrid([S.me], ym, { noName: true })}</section>` : ''}
   <div class="cards2">${S.extraReady ? leaveCard(leaveStat(S.me.id)) : ''}${otCard(S.me.id)}${watchCard(S.me.id, ym)}${compCard(S.me.id, true)}</div>
   ${S.hrReady ? wishPanel() : ''}
@@ -1250,6 +1450,7 @@ VIEWS.team = function () {
   const avgNight = sums.length && S.planReady ? Math.round(sums.reduce((a, [, , w]) => a + Math.max(w.nightMin, w.pNightMin), 0) / Math.max(1, sums.filter(([, , w]) => w.night || w.pNight).length)) : 0;
   const deptSel = ds.length > 1 ? `<label class="f"><span class="vh">部署</span><select id="tmDept">${ds.map(d => `<option value="${d.id}" ${d.id === S.teamDept ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : `<h2>${esc(ds[0]?.name || '')}</h2>`;
   return `${pageHead('部署の勤務', '部署の人の勤務表（予定と実績）と、1か月のまとめです。予定のマスを押すと直せます。ずれや打刻もれのある人には、届を出してもらいます。')}
+  ${S.teamDept ? wTeam(S.teamDept) : ''}
   ${S.planReady ? `<section class="panel flush"><div class="panel-h"><div class="teamsel">${deptSel}</div><div class="row">${planToggle()}${monthNav(ym)}</div></div>
     <div class="hgtools"><label class="btn sm filebtn">${icon('up')}勤務表のソフトから取り込む（Excel・CSV）<input type="file" id="planCsv" accept=".xlsx,.csv,.txt,text/csv" hidden></label><span class="small muted">看護部の勤務表のソフトの書き出し（上段が予定・下段が実績）や、部署の勤務表（職員番号・氏名・1〜31日）をそのまま読めます。「実績」の行と、当番の印（日/当 など）は読みとばします。</span></div>
     ${planImportPanel()}
@@ -3141,6 +3342,9 @@ document.addEventListener('click', async e => {
     setTimeout(() => { const el = $(`#wd-${d.sid.slice(0, 8)}-${d.day}`); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); } }, 30);
     return;
   }
+  if (a === 'hubT') {
+    if (window.innerWidth <= 760 && d.k && ['home', 'req', 'work', 'info'].includes(d.k) && !e.target.closest('.nsub')) { S.moreOpen = false; go(d.first); return; }   // スマホの下のタブは、その画面へ
+    const o = S.hubOpen || (S.hubOpen = {}); const cur = hubOf(S.view)?.k; o[d.k] = !(o[d.k] ?? cur === d.k); render(); return; }
   if (a === 'dueNavT') { S.dueNavOpen = !S.dueNavOpen; render(); return; }
   if (a === 'quickOk') { await rpc('decide_ringi', { p_id: +d.id, p_action: 'approve', p_comment: null }, '承認しました'); return; }
   if (a === 'goDue') {

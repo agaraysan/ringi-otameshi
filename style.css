@@ -1690,3 +1690,181 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,select:focus
   .todol li.hasq{flex-wrap:wrap}
   .todol li.hasq .tq{margin-left:auto}
 }
+
+/* ---- ホームの案（12/1 試し） ---- */
+.hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;align-items:start;margin-bottom:16px}
+.hcard{min-width:0;margin:0 !important;padding:14px 16px 10px;border-top:4px solid var(--gray-300)}
+.hcard.back{border-top-color:var(--back)}.hcard.wait{border-top-color:var(--wait-line)}.hcard.turn{border-top-color:var(--key)}.hcard.info{border-top-color:var(--blue-300)}
+.hcard.zero{opacity:.85}
+.hch{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.hch .si{width:34px;height:34px;border-radius:10px;flex:none}
+.hch h3,.wh h3{margin:0;font-size:16px;flex:1;min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hch h3 small,.wh h3 small{font-size:12px;color:var(--fg3);font-weight:400}
+.hcx{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--back-bg)}
+.hcn{font-size:26px;line-height:1;color:var(--fg)}.hcn small{font-size:13px;margin-left:2px;color:var(--fg3)}
+.hcard.zero .hcn{color:var(--fg3)}
+.hcl{list-style:none;margin:0;padding:0}
+.hcl li{display:flex;align-items:center;gap:8px;padding:8px 4px;border-top:1px solid var(--line);font-size:14px;min-height:40px}
+.hcl li:first-child{border-top:0}
+.hcl li:hover{background:#f5f8ff}
+.hcl .hct{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.hcl .hcs{flex:none;font-size:12px;color:var(--fg3);max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hcl .tq{flex:none;min-height:30px;padding:0 10px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--back);flex:none;display:inline-block}.dot.off{background:transparent}
+.hc0{margin:6px 0 8px;color:var(--fg3);font-size:14px}
+.hcf{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;text-align:right}
+.wid{padding:14px 16px}
+.wh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.wh h3 .ic{width:18px;height:18px;color:var(--fg3)}
+.wr{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:7px 0;border-top:1px solid var(--line)}
+.wr:first-of-type{border-top:0}
+.wl{font-size:13px;color:var(--fg2);min-width:84px}
+.wv{font-size:18px}.wv small{font-size:12px;margin-left:1px;color:var(--fg3)}
+.wsub{font-size:12px;color:var(--fg3)}.wsub.back,.txtback{color:var(--back)}
+.wbar{flex-basis:100%;height:6px;border-radius:3px;background:var(--gray-100);overflow:hidden}
+.wbar i{display:block;height:100%;background:var(--ok-mark)}.wbar.warn i{background:var(--wait-line)}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.wkc{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:8px;background:var(--gray-50)}
+.wkc.today{outline:2px solid var(--key)}
+.wkd{font-size:13px;font-weight:700}.wkd small{font-size:10px;color:var(--fg3);margin-left:1px;font-weight:400}
+.wkc.sun .wkd small{color:var(--back)}.wkc.sat .wkd small{color:var(--key)}
+.wkp{font-size:11px;padding:2px 4px;border-radius:4px;background:#fff;white-space:nowrap}
+.wkp.c-day{background:#eef4ff}.wkp.c-early{background:#e6f5f3}.wkp.c-late{background:#fff6dc}.wkp.c-night{background:#ece9fb;color:#3b2a8a}.wkp.c-rest,.wkp.c-ake{background:#f4f4f6;color:var(--fg3)}.wkp.c-lv{background:var(--ok-bg);color:var(--ok)}
+.wn{list-style:none;margin:0;padding:0}
+.wn li{display:flex;align-items:center;gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:14px}
+.wn li:first-child{border-top:0}
+.wn .wt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wn .wd{font-size:12px;color:var(--fg3)}
+.wpad{margin:4px 0}
+.wchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.wchip{font-size:12px;padding:3px 8px;border-radius:999px;background:var(--gray-50)}
+.wchip.c-day{background:#eef4ff}.wchip.c-night{background:#ece9fb}.wchip.c-rest,.wchip.c-ake{background:#f4f4f6}.wchip.c-lv{background:var(--ok-bg)}.wchip.c-early{background:#e6f5f3}.wchip.c-late{background:#fff6dc}
+.hgA,.hgB{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.hside{display:flex;flex-direction:column;gap:14px}
+.hside .panel{margin:0}
+.htiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.htile{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto;column-gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;text-align:left;color:var(--fg)}
+.htile:hover{border-color:var(--blue-200);background:#f5f8ff}
+.hti{grid-row:1;display:grid;place-items:center;color:var(--fg3)}.hti .ic{width:18px;height:18px}
+.htl{grid-row:1;font-size:13px;color:var(--fg2)}
+.htv{grid-column:1/-1;font-size:24px;line-height:1.3}.htv small{font-size:13px;color:var(--fg3);margin-left:2px}
+.hts{grid-column:1/-1;font-size:12px;color:var(--fg3)}
+.htile.back{border-left:4px solid var(--back)}.htile.back .htv{color:var(--back)}
+.htile.wait{border-left:4px solid var(--wait-line)}.htile.turn{border-left:4px solid var(--key)}.htile.info{border-left:4px solid var(--blue-300)}
+@media (max-width:1180px){.hgA,.hgB{grid-template-columns:minmax(0,1fr) 290px}.hcards{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}}
+@media (max-width:960px){.hgA,.hgB{grid-template-columns:1fr}}
+@media (max-width:760px){.hcards{grid-template-columns:minmax(0,1fr);gap:10px}.htiles{grid-template-columns:repeat(2,1fr)}.htv{font-size:20px}}
+
+/* メニューの整理案（?menu=new） */
+.hubtabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 16px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:12px;width:fit-content;max-width:100%}
+.hubtabs button{border:0;background:none;padding:8px 14px;border-radius:8px;font:inherit;font-size:14px;color:var(--fg2);cursor:pointer}
+.hubtabs button:hover{background:var(--key-soft)}
+.hubtabs button[aria-current=page]{background:var(--key);color:#fff;font-weight:700}
+body.menu-new #nav .nmain{margin-bottom:6px}
+body.menu-new #nav button.hub .nl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){
+  .hubtabs{flex-wrap:nowrap;overflow-x:auto;width:auto}
+  .hubtabs button{white-space:nowrap}
+  body.menu-new #nav .nmain button.hub-home{order:1}body.menu-new #nav .nmain button.hub-req{order:2}body.menu-new #nav .nmain button.hub-work{order:3}body.menu-new #nav .nmain button.hub-info{order:4}
+  body.menu-new #nav .nmain button.hub-info .nl{font-size:10px}
+}
+
+/* 折りたたみのメニュー（あがさん案） */
+body.menu-new .nmain{gap:2px}
+body.menu-new .hubg{display:flex;flex-direction:column}
+body.menu-new #nav button.hub .hchev{margin-left:auto;display:grid;place-items:center;color:var(--fg3);transition:transform .15s}
+body.menu-new #nav button.hub .hchev .ic{width:16px;height:16px}
+body.menu-new #nav button.hub .badge + .hchev{margin-left:6px}
+body.menu-new .hubg.open > button.hub .hchev{transform:rotate(90deg)}
+body.menu-new .hubg.open > button.hub{font-weight:700}
+body.menu-new .hubsub{display:flex;flex-direction:column;gap:1px;margin:2px 0 8px 22px;padding-left:12px;border-left:2px solid var(--line)}
+body.menu-new #nav .hubsub button{min-height:38px;font-size:14px;padding:0 10px;color:var(--fg2)}
+body.menu-new #nav .hubsub button[aria-current=page]{color:var(--key);font-weight:700;background:var(--key-soft)}
+.hubtabs{display:none}
+@media (max-width:760px){
+  .hubtabs{display:flex}
+  body.menu-new .nmain .hubg{flex:1;display:flex}
+  body.menu-new .nmain .hubg > button{flex:1}
+  body.menu-new #nav .nmain .hubsub,body.menu-new #nav .nmain .hchev{display:none}
+  body.menu-new #nav .nmain .hubg.hub-home,body.menu-new .nmain .hubg:has(.hub-home){order:1}
+  body.menu-new .nmain .hubg:has(.hub-req){order:2}body.menu-new .nmain .hubg:has(.hub-work){order:3}body.menu-new .nmain .hubg:has(.hub-info){order:4}
+}
+/* メニューの名前が「…」で切れないように（12/2 あがさん「点々が微妙」） */
+body.menu-new #nav button.hub{gap:10px;padding:0 10px}
+body.menu-new #nav button.hub .nl{overflow:visible;text-overflow:clip}
+body.menu-new #nav button.hub .badge{min-width:22px;height:22px;font-size:12px;padding:0 6px;margin-left:auto}
+body.menu-new #nav button.hub .badge + .hchev{margin-left:4px}
+@media (max-width:1280px) and (min-width:761px){body.menu-new .app{grid-template-columns:232px minmax(0,1fr)}}
+body.menu-new #nav button.hub .nl{flex:1;min-width:0;font-size:15px;white-space:nowrap}
+@media (max-width:1280px) and (min-width:761px){body.menu-new .app{grid-template-columns:240px minmax(0,1fr)}}
+.htl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){
+  .htiles{display:flex;overflow-x:auto;gap:8px;margin:0 0 14px;padding:0 0 4px;scroll-snap-type:x mandatory;max-width:100%}
+  .htile{flex:0 0 42%;scroll-snap-align:start;padding:10px 12px}
+  .htv{font-size:20px}
+}
+
+/* 案D：すること／読むもの・期日／今日と今週 で形を変える（12/2 あがさん「同じ形だと目に留まらない」） */
+.zone-today{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:0;margin:0 0 18px;background:#eef2f8;border:1px solid #dbe3ef;border-radius:14px;overflow:hidden}
+.zone-today .hcard{border:0 !important;border-radius:0;background:transparent;box-shadow:none;padding:12px 16px}
+.zone-today .hcard + .hcard{border-left:1px solid #dbe3ef !important}
+.zone-today .wkc{background:#fff}
+.hzones{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:18px;align-items:start;margin-bottom:16px}
+.zt{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--fg2);margin:0 0 8px;font-weight:700}
+.zt .ic{width:18px;height:18px}
+.zone-act,.zone-read{display:flex;flex-direction:column;gap:12px}
+/* すること：大きめ・色の帯の見出し */
+.zone-act .hcard{border-top:0;padding:0;overflow:hidden}
+.zone-act .hch{margin:0;padding:12px 16px;background:var(--gray-50)}
+.zone-act .hcard.back .hch{background:var(--back-bg)}.zone-act .hcard.turn .hch{background:#e8efff}.zone-act .hcard.wait .hch{background:var(--wait-bg)}
+.zone-act .hcard .hch h3{font-size:17px}
+.zone-act .hcard .hcn{font-size:30px}
+.zone-act .hcl{padding:4px 16px}.zone-act .hcl li{min-height:46px;font-size:15px}
+.zone-act .hcf{margin:0 16px;padding:6px 0 10px}
+.zone-act .hc0{padding:0 16px}
+.zone-act .hcard.zero .hch{background:var(--gray-50)}
+/* 読むもの・期日：白地で細い枠、小さめ、左に色の線 */
+.zone-read .hcard{border:1px solid var(--line);border-left:4px solid var(--gray-300);border-top-width:1px;box-shadow:none;padding:10px 14px 6px}
+.zone-read .hcard.info{border-left-color:var(--blue-300)}.zone-read .hcard.wait{border-left-color:var(--wait-line)}.zone-read .hcard.back{border-left-color:var(--back)}
+.zone-read .hch .si{width:28px;height:28px;border-radius:8px}
+.zone-read .hch h3{font-size:15px}.zone-read .hcn{font-size:20px}
+.zone-read .hcl li{min-height:36px;padding:6px 2px;font-size:13.5px}
+.zone-read .hcl .hct{font-weight:500}
+@media (max-width:1100px){.hzones{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media (max-width:960px){.hzones,.zone-today{grid-template-columns:minmax(0,1fr)}.zone-today .hcard + .hcard{border-left:0 !important;border-top:1px solid #dbe3ef !important}}
+#nav .ns{display:none}
+@media (max-width:760px){
+  body.menu-new #nav .nmain .hubg{min-width:0}
+  body.menu-new #nav .nmain button .nl{display:none}
+  body.menu-new #nav .nmain button .ns{display:inline;flex:none;white-space:nowrap}
+  body.menu-new #nav .nmain button.nmorebtn .nl{display:inline}
+}
+@media (max-width:760px){
+  body.menu-new #nav .nmain .hchev{display:none !important}
+  .homed{display:flex;flex-direction:column}
+  .homed > .zone-today{order:5;margin-top:4px}
+  .homed > .mobonly{order:6}.homed > .tip{order:7}
+  .htile{flex:0 0 36%}
+}
+@media (max-width:1180px) and (min-width:761px){.htiles{grid-template-columns:repeat(auto-fit,minmax(124px,1fr))}.htile{padding:10px 12px}}
+/* 管理者用の印（12/2） */
+.mgrtag{display:inline-flex;align-items:center;flex:none;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:4px;background:#f1ecfb;color:#5a3ea8;border:1px solid #d9cdf3;white-space:nowrap;letter-spacing:.02em;vertical-align:middle}
+.mgrtag.sm{font-size:10px;padding:2px 5px}
+#nav .hubsub button .mgrtag{margin-left:auto}
+#nav .hubsub button .mgrtag + .badge{margin-left:6px}
+#nav button.hub .mgrtag{margin-left:auto}
+#nav button.hub .mgrtag + .ns + .badge,#nav button.hub .mgrtag ~ .hchev{margin-left:4px}
+.htl .mgrtag{margin-left:6px}
+.hcs .mgrtag{margin-right:6px}
+body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
+/* 部署の今日：勤務ごとに名前（12/2） */
+.wrows{display:flex;flex-direction:column;gap:6px}
+.wrow{display:flex;align-items:flex-start;gap:8px}
+.wrow .wchip{flex:none;min-width:72px;text-align:center}
+.wnms{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:14px;padding-top:2px}
+.wnm{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.wnm .ic{width:14px;height:14px;color:var(--ok-mark)}
+.wnm.late{color:var(--back);font-weight:700}
+.wfoot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;color:var(--fg2)}
+.wteam + *{margin-top:0}
+#view > .wteam{margin-bottom:16px}
