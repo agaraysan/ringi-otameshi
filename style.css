@@ -1358,3 +1358,21 @@ table.pmt{border-collapse:separate;border-spacing:0;width:max-content;min-width:
   .pmp{grid-template-columns:1fr;gap:12px}
   .pmwrap{max-height:none}
 }
+
+/* 出張：旅行代理店への手配（12/1） */
+.trip h2 .ic,.trip h2 svg{vertical-align:-3px;margin-right:6px}
+.trip .tsteps{margin:0;padding-left:1.4em;font-size:14px;line-height:1.7;color:var(--fg2)}
+.trip .tsteps b{color:var(--fg)}
+.trip .tdone{display:flex;gap:6px;align-items:flex-start;color:var(--ok, #197a4b);margin:0 0 16px}
+.trip .actbar{margin-top:16px}
+.trip .tprev{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.trip .tprev summary{cursor:pointer;font-weight:700;font-size:14px}
+.trip .tcp{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px;margin:8px 0}
+.trip .tcp b{min-width:3em;color:var(--fg2)}
+.trip .tcp span{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.trip .tbody{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font);font-size:13px;line-height:1.7;background:var(--gray-50);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:0;max-height:360px;overflow:auto}
+.ckrow{flex-direction:row !important;align-items:center;gap:8px !important}
+.printdoc.topdf{font-size:11pt;line-height:1.6;color:#000}
+.trip{min-width:0}.trip .tsteps,.trip .hint{overflow-wrap:anywhere}
+.trip .actbar{flex-wrap:wrap}.trip .actbar .btn{white-space:normal;max-width:100%;height:auto;min-height:48px}
+@media (max-width:640px){.trip .actbar .btn{flex:1 1 100%}}

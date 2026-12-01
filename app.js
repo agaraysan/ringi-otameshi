@@ -48,6 +48,7 @@ const ICON = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   stamp: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5L12 13l8.5-6.5"/>',
   swap: '<path d="M7 4L3 8l4 4"/><path d="M3 8h13a4 4 0 0 1 4 4"/><path d="M17 20l4-4-4-4"/><path d="M21 16H8a4 4 0 0 1-4-4"/>',
   print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
@@ -232,6 +233,8 @@ async function loadAll() {
     S.permReady = 'perm_features' in data;
     // 申請の下書き・物品購入の買った記録も、今回（12/1）の貼り直しのあとから
     S.draftReady = 'ringi_drafts' in data; S.drafts = data.ringi_drafts || [];
+    // 出張の手配を頼む旅行代理店も、今回（12/1）の貼り直しのあとから（それまでは画面の中の見本の宛先）
+    S.tripReady = 'travel_agents' in data; S.agents = data.travel_agents || [];
     S.permF = data.perm_features || []; S.myPerms = Array.isArray(data.my_perms) ? data.my_perms : null; S.permData = data.perm || null;
   } else {
     const res = [];
@@ -462,6 +465,7 @@ function navHtml() {
     ${(() => { const its = [can('all') ? b('all', '全体の一覧', 'all') : '', can('types') || can('reset') ? b('admin', '種類と回る順番', 'admin') : '',
       S.flowReady && can('audit') ? b('audit', '監査の記録', 'shield') : '', S.hrReady && can('cards') ? b('cards', 'カードと打刻の端末', 'card') : '',
       S.dormReady && can('dorm') ? b('dorm', '寮の火災保険', 'home', dormAlertN() ? `<span class="badge warn" title="解約・期限">${dormAlertN()}</span>` : '') : '',
+      S.tripReady && can('trip') ? b('agents', '旅行代理店', 'plane') : '',
       S.permReady && can('perm') ? b('perm', '使える機能', 'perm', permDraftN() ? `<span class="badge warn" title="まだ確定していない変更">${permDraftN()}</span>` : '') : ''].join('');
       return its ? `<div class="ngroup">${S.me.is_soumu ? '総務' : '管理'}</div>${its}` : ''; })()}
     <div class="ngroup">使い方</div>${b('howto', 'お試しの進め方', 'info')}
@@ -637,7 +641,7 @@ VIEWS.howto = function () {
     '<b>前田施設課長</b>（<code>maeda</code>）で入り、「照明」の申請を<b>合議</b>として確認する（経理と施設の<b>全員の確認がそろうと</b>次へ進む）。<b>中村さん</b>で物品購入を出すと、区分や金額で<b>事務長・院長・理事長</b>の段が増えたり減ったりする',
     '<b>岡田経理課長</b>（<code>okada</code>）で「その他」の<b>購入の進み</b>を開き、決裁された購入の<b>発注→納品→請求書→支払い</b>を進める。請求書の金額が決裁より多いと印が出る',
     '<b>斎藤師長</b>（<code>saito</code>）で入ると、<b>回覧</b>が届いている（「見た」を押す）。<b>中村さん</b>は回覧中の自分の申請を<b>取り下げ</b>られる。期限が近い申請には「期限」の印が出る',
-    '<b>田中さん</b>（<code>tanaka</code>）で「出張 学会（大阪）」を開き、<b>業者への手配の依頼書（FAX）を印刷</b>する（印刷の画面で見るだけで大丈夫です）',
+    '<b>田中さん</b>（<code>tanaka</code>）で「出張 学会（大阪）」を開き、「旅行代理店への手配」で<b>依頼書のPDFを保存して、メールを開く</b>（宛先・件名・本文が入ったメールが開く。架空の宛先なので送らないでください）。FAX用の印刷もできる。<b>総務の青木さん</b>は「その他」の「旅行代理店」で宛先を足す・直せる',
     '<b>総務の青木さん</b>で「その他」の<b>勤怠の見張り</b>を開く。<b>有給の年5日</b>に届いていない人と、<b>有給の自動付与</b>の記録も出る。上限に近い人・超えた人が上に並ぶ（医師は別の上限）。<b>監査の記録</b>では、だれが何を変えたかと、<b>書きかえられていないか</b>を確かめられる',
     '<b>中村さん</b>で「お知らせ」を開き、年末調整のお知らせに<b>「読みました」</b>を押す。<b>青木さん</b>で入ると、<b>何人が読んだか・まだの人</b>が分かり、もう一度知らせられる',
     '<b>だれでも</b>「予約」で会議室・公用車・機材の<b>空いている所を押して予約</b>する。重なる時間は予約できない',
@@ -1576,7 +1580,7 @@ function detail(r) {
       ${t && t.in_use ? `<button class="btn sm" type="button" data-a="copy" data-id="${r.id}">${icon('copy')}写して新しく申請</button>` : ''}
       <button class="btn sm" type="button" data-a="print">${icon('print')}${t?.report ? '報告書を印刷（A4 1枚）' : '紙の稟議書の形で印刷（A4 1枚）'}</button>
       ${repSummary(r) ? `<button class="btn sm" type="button" data-a="printSum">${icon('print')}数字のまとめを印刷（A4 1枚）</button>` : ''}
-      ${wantsArrange(r) && r.status === 'ok' && (S.me.is_soumu || isOwner) ? `<button class="btn sm" type="button" data-a="printFax">${icon('plane')}業者への手配の依頼書（FAX）を印刷</button>` : ''}
+      ${canArrange(r) ? `<button class="btn sm" type="button" data-jump="tripP">${icon('plane')}旅行代理店に手配を頼む</button>` : ''}
       ${isOwner && ['wait', 'back'].includes(r.status) && S.flowReady ? `<button class="btn sm text danger" type="button" data-a="wdOpen" aria-expanded="${S.wdOpen}">${icon('undo')}取り下げる</button>` : ''}
     </div>
   </section>
@@ -1590,6 +1594,7 @@ function detail(r) {
       ${repSummary(r) ? `<section class="panel"><h2>数字のまとめ（${esc(repSummary(r).ym.replace('-', '年'))}月・出したときの数字）</h2>${repSumHtml(repSummary(r))}</section>` : ''}
       ${filesCard(r)}
       ${buyCard(r)}
+      ${tripCard(r)}
       ${circCard(r)}
       ${t?.report ? '' : `<section class="panel"><h2>承認欄</h2>
         ${route.length ? `<div class="stamps">${route.map((s, i) => s.mode === 'all' ? s.approver_ids.map(x => { const g = S.signs.find(y => y.ringi_id === r.id && y.step_no === s.step_no && y.staff_id === x);
@@ -1939,25 +1944,184 @@ function buyCard(r) {
     ${form}</section>`;
 }
 
-// 出張：業者への手配の依頼書（FAX用。印刷のときだけ出る）
-const wantsArrange = r => r.type_name === '出張の申請' && dval(r, 'arrange') === '総務から業者に手配を頼む';
+// ---------------------------------------------------------------- 出張：旅行代理店への手配（依頼書のPDF・FAX用の印刷・依頼のメール）
+// メールはこちらからは送らない。依頼書のPDFを保存して、宛先・件名・本文の入ったいつものメールソフトを開く（PDFは自分で付けて送る）。
+const wantsArrange = r => r.type_name === '出張の申請' && ['旅行代理店に手配を頼む', '総務から業者に手配を頼む'].includes(dval(r, 'arrange'));
+// 申請した人・回る先の人（上長）・総務が頼める
+const canArrange = r => wantsArrange(r) && r.status === 'ok'
+  && (isMine(r) || S.me.is_soumu || routeOf(r.id).some(x => x.approver_ids.includes(S.me.id) || x.stamped_by === S.me.id));
+// 貼り直しの前に使う見本の宛先（架空。.example は送っても届かない）
+const AGENTS_DEMO = [
+  { id: -1, name: '〇〇トラベル 法人営業所（架空）', contact: '法人担当 御中', email: 'houjin@maru-travel.example', fax: '00-0000-0000', tel: '00-0000-0001', note: '出発の3日前までに依頼。見積りはメールで届く', in_use: true },
+  { id: -2, name: '△△ツーリスト 駅前支店（架空）', contact: '出張手配係 御中', email: 'tehai@sankaku-tourist.example', fax: '00-0000-1111', tel: '00-0000-1112', note: '飛行機の手配が得意', in_use: true }];
+const agentList = () => (S.tripReady ? S.agents : AGENTS_DEMO).filter(a => a.in_use);
+const tripAgent = () => agentList().find(a => a.id === S.tripAgentId) || agentList()[0] || null;
+const HOSP = { name: '〇〇病院', tel: '00-0000-0201', fax: '00-0000-0299' };   // 架空
+const hmTxt = v => { const m = /^(\d{1,2}):(\d{2})/.exec(v || ''); return m ? `${+m[1]}時${+m[2] ? `${+m[2]}分` : ''}` : (v || ''); };
+const ymdJa = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); if (!m) return v || ''; const w = '日月火水木金土'[new Date(+m[1], +m[2] - 1, +m[3]).getDay()]; return `${+m[2]}月${+m[3]}日（${w}）`; };
+// 依頼書と本文の両方で使う中身（申請の欄から）
+function tripRows(r) {
+  const o = P(r.owner_id), v = k => dval(r, k);
+  const go = [ymdJa(v('from')), v('place_from') ? `${v('place_from')}から` : '', v('go_time') ? `${hmTxt(v('go_time'))}ごろ出発` : '', v('arrive') ? `現地に${hmTxt(v('arrive'))}までに着きたい` : ''].filter(Boolean).join('　');
+  const back = [ymdJa(v('to')), v('back_time') ? `現地を${hmTxt(v('back_time'))}ごろ出たい` : ''].filter(Boolean).join('　');
+  return [['出張する人', `${o.name}（${o.dept}・${titleOf(o)}）`], ['一緒に行く人', v('with')], ['行き先', v('dest')], ['用件', v('purpose')],
+    ['行き', go], ['帰り', back], ['交通', v('move')], ['宿泊', v('stay') === 'あり' ? `あり${v('hotel') ? `（${v('hotel')}）` : ''}` : v('stay')],
+    ['ご予算の目安', r.amount != null ? yen(r.amount) : '']].filter(([, x]) => x);
+}
+const tripFile = r => `出張手配の依頼書_${P(r.owner_id).name.replace(/\s+/g, '')}_${dval(r, 'from') || ''}出発_${no(r)}.pdf`;
+function tripMail(r, a) {
+  const me = P(S.me.id), o = P(r.owner_id);
+  const subject = `【出張の手配のお願い】${o.name.replace(/\s+/g, '')}・${md(dval(r, 'from'))}〜${md(dval(r, 'to'))}・${dval(r, 'dest')}（${HOSP.name}）`;
+  const body = [`${a ? `${a.name}\n${a.contact || 'ご担当者'}${/様|御中$/.test(a.contact || '') ? '' : ' 様'}` : ''}`, '',
+    `いつもお世話になっております。${HOSP.name} ${me.dept}の${me.name}です。`,
+    '下記の出張について、乗り物と宿の手配をお願いいたします。',
+    `同じ内容の依頼書（PDF「${tripFile(r)}」）を添付しております。`, '',
+    ...tripRows(r).map(([k, x]) => `■${k}：${x}`), '',
+    '見積りと予約の内容は、このメールへの返信でお知らせください。', 'どうぞよろしくお願いいたします。', '',
+    '――――――――――', `${HOSP.name} ${me.dept} ${me.name}`, `電話 ${HOSP.tel}・FAX ${HOSP.fax}（架空）`, `（申請番号 ${no(r)}）`].join('\n');
+  return { subject, body };
+}
 function faxDoc(r) {
   if (!wantsArrange(r)) return '';
-  const o = P(r.owner_id);
-  const kv = [['出張する人', `${esc(o.name)}（${esc(o.dept)}・${esc(titleOf(o))}）`], ['行き先', esc(dval(r, 'dest'))], ['用件', esc(dval(r, 'purpose'))],
-    ['出発する日', esc(md(dval(r, 'from')))], ['帰る日', esc(md(dval(r, 'to')))], ['交通', esc(dval(r, 'move'))], ['宿泊', esc(dval(r, 'stay'))],
-    ['ご予算の目安', r.amount != null ? yen(r.amount) : ''], ['くわしい内容', `<span class="pre">${esc(r.body || '')}</span>`]];
+  const a = tripAgent(), me = P(S.me.id);
+  const kv = tripRows(r).map(([k, x]) => [k, esc(x)]).concat([['くわしい内容', `<span class="pre">${esc(r.body || '')}</span>`]]);
   const today = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
   return `<section class="printdoc fax" aria-hidden="true">
     <div class="pdtop"><div class="pdno">${today}<br>申請番号 ${no(r)}${decidedAt(r) ? `（${fmtDay(decidedAt(r))} 決裁）` : ''}</div></div>
-    <div class="faxto">〇〇トラベル 法人担当 御中<br><span>FAX 00-0000-0000（架空）</span></div>
-    <div class="faxfrom">〇〇病院 総務課<br>電話 00-0000-0201・FAX 00-0000-0299（架空）</div>
+    <div class="faxto">${esc(a ? a.name : '旅行代理店')} ${esc(a?.contact || '御中')}<br><span>${a?.fax ? `FAX ${esc(a.fax)}` : ''}${a?.fax && a?.email ? '・' : ''}${a?.email ? esc(a.email) : ''}</span></div>
+    <div class="faxfrom">${HOSP.name} ${esc(me.dept)} ${esc(me.name)}<br>電話 ${HOSP.tel}・FAX ${HOSP.fax}（架空）</div>
     <div class="pdtitle">出張の手配のお願い</div>
-    <p>いつもお世話になっております。下記の出張について、乗り物と宿の手配をお願いいたします。見積りと予約の内容は、総務課あてにご連絡ください。</p>
+    <p>いつもお世話になっております。下記の出張について、乗り物と宿の手配をお願いいたします。見積りと予約の内容は、上の連絡先あてにご連絡ください。</p>
     <table class="pkv">${kv.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
-    <p class="pfoot">稟議・申請（お試し版）から印刷　※架空の依頼書です。実際には送らないでください</p>
+    <p class="pfoot">稟議・申請（お試し版）から作成　※架空の依頼書です。実際には送らないでください</p>
   </section>`;
 }
+// 申請の画面の「旅行代理店への手配」
+function tripCard(r) {
+  if (!canArrange(r)) return '';
+  const as = agentList(), a = tripAgent();
+  const done = logOf(r.id).filter(l => l.action === 'arrange');
+  const m = a ? tripMail(r, a) : null;
+  setTimeout(() => pdfLibs().catch(() => {}), 0);   // 押したときにすぐ作れるよう、先に読んでおく
+  return `<section class="panel trip" id="tripP"><h2>${icon('plane')}旅行代理店への手配</h2>
+    ${done.length ? `<p class="hint tdone">${icon('check')}もう頼んでいます：${done.map(l => `${esc(l.text)}（${fmtAt(l.at)}）`).join('／')}</p>` : ''}
+    ${as.length ? `<div class="form">
+      <label class="f"><span class="fl">頼む旅行代理店</span><select id="tripAg">${as.map(x => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+        <span class="hint">${a.email ? `メール ${esc(a.email)}` : 'メールの宛先なし'}${a.fax ? `・FAX ${esc(a.fax)}` : ''}${a.note ? `<br>${esc(a.note)}` : ''}</span></label>
+      <div class="f"><span class="fl">やり方</span><ol class="tsteps"><li>下の青いボタンで、<b>依頼書のPDFが保存</b>され、<b>宛先・件名・本文が入ったメール</b>が開きます</li><li>保存したPDF（<b>${esc(tripFile(r))}</b>）をメールに付けて送ります</li></ol></div>
+    </div>
+    <div class="actbar inpanel">${a.email ? `<button class="btn primary" type="button" data-a="tripMail" data-id="${r.id}">${icon('mail')}依頼書のPDFを保存して、メールを開く</button>` : ''}
+      <button class="btn" type="button" data-a="tripFax" data-id="${r.id}">${icon('print')}依頼書をFAX用に印刷</button>
+      <button class="btn text" type="button" data-a="tripPdf" data-id="${r.id}">${icon('file')}PDFだけ保存</button></div>
+    ${m ? `<details class="tprev"><summary>メールの中身を見る・コピーする</summary>
+      <p class="sub">メールが開かないとき（ブラウザでメールを使っているときなど）は、コピーして貼り付けてください。</p>
+      <div class="tcp"><b>宛先</b><span>${esc(a.email || '')}</span><button class="btn sm text" type="button" data-a="tripCopy" data-what="to" data-id="${r.id}">${icon('copy')}コピー</button></div>
+      <div class="tcp"><b>件名</b><span>${esc(m.subject)}</span><button class="btn sm text" type="button" data-a="tripCopy" data-what="subject" data-id="${r.id}">${icon('copy')}コピー</button></div>
+      <div class="tcp"><b>本文</b><button class="btn sm text" type="button" data-a="tripCopy" data-what="body" data-id="${r.id}">${icon('copy')}コピー</button></div>
+      <pre class="tbody">${esc(m.body)}</pre>
+      <p id="tripLink" class="sub" hidden>メールが開かないときは <a id="tripHref" href="#">こちらを押す</a></p></details>` : ''}`
+    : `<p class="sub">頼める旅行代理店がまだ登録されていません。${can('trip') && S.tripReady ? '「その他」の「旅行代理店」から足してください。' : '総務に登録を頼んでください。'}</p>`}
+    ${!S.tripReady ? '<p class="small muted pfoot">いまは見本の宛先（架空）です。データの貼り直しのあとは、総務が「旅行代理店」の画面で宛先を足す・直せます。</p>' : ''}
+  </section>`;
+}
+// PDFを作る道具（押したときだけ読む。表をそのまま絵にして、A4の紙にのせる）
+const PDF_LIBS = ['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'];
+let pdfLibsP = null;
+function pdfLibs() {
+  if (!pdfLibsP) pdfLibsP = Promise.all(PDF_LIBS.map(u => new Promise((ok, ng) => { const x = document.createElement('script'); x.src = u; x.onload = ok; x.onerror = () => { pdfLibsP = null; ng(new Error('load')); }; document.head.appendChild(x); })));
+  return pdfLibsP;
+}
+async function tripPdfBlob(r) {
+  await pdfLibs();
+  const box = document.createElement('div');
+  box.innerHTML = faxDoc(r);
+  const el = box.firstElementChild; el.removeAttribute('aria-hidden'); el.classList.add('measure', 'topdf');
+  Object.assign(el.style, { display: 'block', position: 'absolute', left: '-10000px', top: '0', width: `${182 * MM}px`, background: '#fff', padding: '0' });
+  document.body.appendChild(el);
+  try {
+    const cv = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false });
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    let w = 182, h = cv.height * w / cv.width;
+    if (h > 269) { w = w * 269 / h; h = 269; }
+    pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - w) / 2, 14, w, h);
+    pdf.setProperties({ title: '出張の手配のお願い' });
+    return pdf.output('blob');
+  } finally { el.remove(); }
+}
+function saveBlob(blob, name) {
+  const u = URL.createObjectURL(blob), x = document.createElement('a');
+  x.href = u; x.download = name; document.body.appendChild(x); x.click(); x.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+const mailtoOf = (to, m) => `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body.replace(/\n/g, '\r\n'))}`;
+async function tripLog(r, how) {
+  const a = tripAgent(); if (!S.tripReady || !a || a.id < 0) return;
+  const { error } = await sb.rpc('trip_request_made', { p_ringi: r.id, p_agent: a.id, p_how: how });
+  if (!error) { await loadAll(); render(); }
+}
+async function tripAct(a, r, d) {
+  const ag = tripAgent(); if (!ag) return;
+  if (a === 'tripCopy') {
+    const m = tripMail(r, ag), txt = d.what === 'to' ? ag.email : m[d.what];
+    try { await navigator.clipboard.writeText(txt); toast('コピーしました'); } catch { toast('コピーできませんでした。文を選んでコピーしてください'); }
+    return;
+  }
+  if (a === 'tripFax') { doPrint('fax'); tripLog(r, 'fax'); return; }
+  if (S.busy) return;
+  S.busy = true; document.body.classList.add('busy'); toast('依頼書のPDFを作っています…');
+  let blob = null;
+  try { blob = await tripPdfBlob(r); } catch { toast('PDFを作れませんでした。つながりを確かめるか、「依頼書をFAX用に印刷」で「PDFに保存」を選んでください'); }
+  finally { S.busy = false; document.body.classList.remove('busy'); }
+  if (!blob) return;
+  saveBlob(blob, tripFile(r));
+  if (a === 'tripPdf') { toast(`保存しました：${tripFile(r)}`); return; }
+  const href = mailtoOf(ag.email, tripMail(r, ag));
+  window.__lastMailto = href;
+  const x = document.createElement('a'); x.href = href; document.body.appendChild(x); x.click(); x.remove();
+  toast('PDFを保存して、メールを開きました。保存したPDFを付けて送ってください');
+  await tripLog(r, 'mail');
+  const l = $('#tripLink'), h = $('#tripHref'); if (l && h) { h.href = href; l.hidden = false; }
+}
+
+// ---------------------------------------------------------------- 旅行代理店の登録（総務）
+VIEWS.agents = function () {
+  if (!S.tripReady || !can('trip')) return VIEWS.home();
+  const e = S.agentEdit, cur = typeof e === 'number' ? S.agents.find(x => x.id === e) : null;
+  const form = e ? `<section class="panel" id="agFormP"><h2>${cur ? '旅行代理店を直す' : '旅行代理店を足す'}</h2>
+    <form id="agForm" class="form" data-id="${cur ? cur.id : ''}">
+      <label class="f"><span class="fl">会社の名前<span class="req">※必須</span></span><input id="agName" required maxlength="100" value="${esc(cur?.name || '')}" placeholder="例：〇〇トラベル 〇〇支店"></label>
+      <label class="f"><span class="fl">担当<span class="opt">なくてもよい</span></span><input id="agContact" maxlength="100" value="${esc(cur?.contact || '')}" placeholder="例：法人担当 御中"></label>
+      <label class="f"><span class="fl">メールの宛先</span><input id="agEmail" type="email" maxlength="200" value="${esc(cur?.email || '')}" placeholder="例：houjin@example.co.jp"><span class="hint">メールかFAXの、どちらかは入れてください</span></label>
+      <label class="f"><span class="fl">FAX</span><input id="agFax" inputmode="tel" maxlength="40" value="${esc(cur?.fax || '')}"></label>
+      <label class="f"><span class="fl">電話<span class="opt">なくてもよい</span></span><input id="agTel" inputmode="tel" maxlength="40" value="${esc(cur?.tel || '')}"></label>
+      <label class="f"><span class="fl">メモ<span class="opt">なくてもよい</span></span><input id="agNote" maxlength="300" value="${esc(cur?.note || '')}" placeholder="例：出発の3日前までに依頼"></label>
+      <label class="f wide ckrow"><input id="agUse" type="checkbox" ${!cur || cur.in_use ? 'checked' : ''}> 出張の申請で選べるようにする</label>
+      <div class="actbar inpanel wide"><span class="sp"></span><button class="btn" type="button" data-a="agClose">やめる</button><button class="btn primary" type="submit">保存</button></div>
+    </form></section>` : '';
+  return `${pageHead('旅行代理店', '決裁された出張の申請から、ここに登録した旅行代理店あてに、依頼書（PDF・FAX用）と依頼のメールを作れます。メールはこのシステムからは送らず、いつものメールソフトで送ります。', `<button class="btn primary" type="button" data-a="agNew">${icon('new')}足す</button>`)}
+  ${form}
+  <section class="panel flush"><div class="dtable"><table class="plain"><thead><tr><th>会社の名前・担当</th><th>メール</th><th>FAX・電話</th><th>メモ</th><th></th></tr></thead><tbody>
+    ${S.agents.map(x => `<tr class="${x.in_use ? '' : 'muted'}"><td><b>${esc(x.name)}</b><span class="sub">${esc(x.contact)}</span>${x.in_use ? '' : '<span class="lbl sm">使っていない</span>'}</td><td>${esc(x.email)}</td><td class="num">${x.fax ? `FAX ${esc(x.fax)}` : ''}${x.tel ? `<span class="sub">電話 ${esc(x.tel)}</span>` : ''}</td><td>${esc(x.note)}</td>
+      <td class="r"><button class="btn sm" type="button" data-a="agEdit" data-ag="${x.id}">直す</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">まだありません</td></tr>'}
+  </tbody></table></div></section>`;
+};
+document.addEventListener('change', e => { if (e.target.id === 'tripAg') { S.tripAgentId = +e.target.value; render(); } });
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'agForm') return;
+  e.preventDefault();
+  const v = id => $('#' + id).value;
+  const ok = await rpc('agent_save', { p_id: +e.target.dataset.id || null, p_name: v('agName'), p_contact: v('agContact'), p_email: v('agEmail'), p_fax: v('agFax'), p_tel: v('agTel'), p_note: v('agNote'), p_in_use: $('#agUse').checked }, '保存しました');
+  if (ok) { S.agentEdit = null; render(); }
+});
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-a]'); if (!t || t.disabled) return;
+  const a = t.dataset.a;
+  if (a === 'agNew') { S.agentEdit = 'new'; render(); setTimeout(() => $('#agName')?.focus(), 0); return; }
+  if (a === 'agEdit') { S.agentEdit = +t.dataset.ag; render(); setTimeout(() => $('#agFormP')?.scrollIntoView({ block: 'start' }), 0); return; }
+  if (a === 'agClose') { S.agentEdit = null; render(); return; }
+  if (/^trip(Mail|Pdf|Fax|Copy)$/.test(a)) { const r = R(+t.dataset.id); if (r) await tripAct(a, r, t.dataset); }
+});
+
 // 印刷の紙を、必ずA4 1枚に収める（長いときは全体を少し小さくする）
 const MM = 96 / 25.4;
 function fitPrint(el) {
