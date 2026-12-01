@@ -186,6 +186,8 @@ const fyOf = ymd => +ymd.slice(5, 7) >= 4 ? +ymd.slice(0, 4) : +ymd.slice(0, 4) 
 const curFy = () => fyOf(todayYmd());
 const isMoney = r => T(r.type_id)?.grp === 'お金・購入' && r.amount != null;
 // お金を出す部署：物品購入で「購入部署」を選んでいればその部署、なければ申請した人の部署
+// 申請を書いている途中の購入部署（選んでいなければ申請する人の部署）
+const formBuyDept = (details, owner) => (S.depts.find(x => x.name === dval({ details }, 'buydept')) || {}).id || P(owner).dept_id;
 const buyDeptId = r => { const n = dval(r, 'buydept'); return (n && (S.depts.find(x => x.name === n) || {}).id) || r.dept_id; };
 function budgetStat(deptId, skipId) {
   const fy = curFy();
@@ -1153,8 +1155,8 @@ function confirmHtml() {
   ];
   if (S.extraReady && t.name.startsWith('有給')) { const ls = leaveStat(owner, ed ? ed.id : null); const need = leaveDays(details);
     if (ls) rowsKv.push(['有給の残り', `<span class="num">${dtxt(ls.after)}日 → 出したあと <b>${dtxt(ls.after - need)}日</b></span>${ls.wait ? '<span class="sub">申請中の分も引いた日数</span>' : ''}`]); }
-  if (S.extraReady && t.grp === 'お金・購入' && amount) { const bs = budgetStat(P(owner).dept_id, ed ? ed.id : null);
-    if (bs && !bs.none) rowsKv.push([`予算の残り<br><span class="sub">${esc(P(owner).dept)}</span>`, `<span class="num">${yen(bs.after)} → 出したあと <b class="${bs.after - amount < 0 ? 'neg' : ''}">${yen(bs.after - amount)}</b></span>${bs.after - amount < 0 ? '<span class="sub neg">予算を超えます</span>' : ''}`]); }
+  if (S.extraReady && t.grp === 'お金・購入' && amount) { const bdId = formBuyDept(details, owner), bs = budgetStat(bdId, ed ? ed.id : null);
+    if (bs && !bs.none) rowsKv.push([`予算の残り<br><span class="sub">${esc(deptById(bdId)?.name || '')}</span>`, `<span class="num">${yen(bs.after)} → 出したあと <b class="${bs.after - amount < 0 ? 'neg' : ''}">${yen(bs.after - amount)}</b></span>${bs.after - amount < 0 ? '<span class="sub neg">予算を超えます</span>' : ''}`]); }
   return `<div class="formcols"><section class="panel flush"><div class="panel-h"><h2>この内容で出します</h2></div>
     <table class="kvt">${rowsKv.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table></section>
     <aside class="panel routebox"><h2>この順番で回ります</h2>${pr.length ? `<ol class="vflow">${pr.map(s => `<li><span class="vd"></span><div><span class="sub">${esc(s.label)}${s.all ? '（全員が確認）' : ''}</span><b>${esc(names(s.ids))}</b></div></li>`).join('')}</ol>
@@ -1291,7 +1293,7 @@ function updateForm(first) {
   const bb = $('#nfBudget');
   if (bb) {
     const isM = t.grp === 'お金・購入' && t.use_amount && S.extraReady;
-    const bd = dval({ details }, 'buydept'), bdId = (S.depts.find(x => x.name === bd) || {}).id || P(owner).dept_id;
+    const bdId = formBuyDept(details, owner);
     const bs = isM ? budgetStat(bdId, ed ? ed.id : null) : null;
     bb.hidden = !bs;
     if (bs) {
