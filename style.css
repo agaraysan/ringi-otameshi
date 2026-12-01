@@ -1617,3 +1617,4 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,select:focus
   .nmbulk{margin:0 16px 12px}
 }
 .compc .dtable{margin-top:10px}.compc .dtable table{margin-top:0}
+.nmkind{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
