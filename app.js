@@ -230,6 +230,8 @@ async function loadAll() {
     S.dormReady = 'dorms' in data;
     // 使える機能（全体の管理者が○を付け外しする）も、今回の貼り直しのあとから
     S.permReady = 'perm_features' in data;
+    // 申請の下書き・物品購入の買った記録も、今回（12/1）の貼り直しのあとから
+    S.draftReady = 'ringi_drafts' in data; S.drafts = data.ringi_drafts || [];
     S.permF = data.perm_features || []; S.myPerms = Array.isArray(data.my_perms) ? data.my_perms : null; S.permData = data.perm || null;
   } else {
     const res = [];
@@ -489,9 +491,11 @@ function render() {
 const noteAttr = n => n.ringi_id ? `data-open="${n.ringi_id}"` : /^bulletin:\d+$/.test(n.link || '') ? `data-a="goBul" data-b="${n.link.split(':')[1]}"`
   : /^(hr|contract|license|survey|stress|dorm):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'card'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
 // ホームに出す「回覧」と「読んでほしいお知らせ」
+// 発注されて、まだ受け取っていない自分の購入（届いたら「受け取った」を押す）
+const toReceive = () => S.flowReady ? S.ringi.filter(r => isMine(r) && r.status === 'ok' && (b => b && b.ordered_on && !b.delivered_on)(buyOf(r.id))) : [];
 function homeAlerts() {
-  const cs = myCirc(), bs = bulToRead();
-  return `${cs.length ? `<section class="alert info"><span class="ai">${icon('eye')}</span><div class="ax"><b>回覧が ${cs.length}件 届いています</b><p>${cs.slice(0, 3).map(r => esc(r.title)).join('・')}${cs.length > 3 ? ' ほか' : ''}。読んだら「見た」を押してください。</p></div><button class="btn" type="button" data-open="${cs[0].id}">見る</button></section>` : ''}
+  const cs = myCirc(), bs = bulToRead(), rc = toReceive();
+  return `${rc.length ? `<section class="alert info"><span class="ai">${icon('cart')}</span><div class="ax"><b>発注ずみで、届くのを待っている物が ${rc.length}件 あります</b><p>${rc.slice(0, 3).map(r => esc(r.title)).join('・')}${rc.length > 3 ? ' ほか' : ''}。届いたら、申請の画面で「受け取った」を押してください。経理に知らせが行きます。</p></div><button class="btn" type="button" data-open="${rc[0].id}">受け取りを入れる</button></section>` : ''}${cs.length ? `<section class="alert info"><span class="ai">${icon('eye')}</span><div class="ax"><b>回覧が ${cs.length}件 届いています</b><p>${cs.slice(0, 3).map(r => esc(r.title)).join('・')}${cs.length > 3 ? ' ほか' : ''}。読んだら「見た」を押してください。</p></div><button class="btn" type="button" data-open="${cs[0].id}">見る</button></section>` : ''}
   ${bs.length ? `<section class="alert wait"><span class="ai">${icon('mega')}</span><div class="ax"><b>読んでほしいお知らせが ${bs.length}件 あります</b><p>${bs.slice(0, 3).map(b => esc(b.title)).join('・')}</p></div><button class="btn" type="button" data-nav="board">お知らせを見る</button></section>` : ''}`;
 }
 function renderNotes() {
@@ -1089,6 +1093,7 @@ VIEWS.new = function () {
   return `
   ${pageHead(ed ? '直して出し直す' : esc(t.name), ed ? '直した内容で出し直すと、最初の段から回り直します。' : '入れ終わったら「確かめる画面へ進む」を押してください。まだ出されません。')}
   ${stepBar(2)}
+  ${S.draftId && pf ? guide(`<b>下書きの続きです。</b>入れ終わったら「確かめる画面へ進む」を押してください。出すと、この下書きは消えます。添付書類は下書きに残らないので、付け直してください。`) : ''}
   ${pf && pf.from ? guide(`<b>${esc(no(R(pf.from) || { id: pf.from }))}「${esc(R(pf.from)?.title || '')}」を写しました。</b>中身を見直してから出してください。日にちと添付書類は写していません。`) : ''}
   <form id="nf" novalidate>
   <input type="hidden" id="nfType" value="${t.id}">
@@ -1099,14 +1104,16 @@ VIEWS.new = function () {
     ${!ed && canProxy() ? `<label class="f wide" id="nfProxyWrap"><span class="fl">代わりに申請する相手</span><select id="nfProxy"><option value="">（自分の分として出す）</option>${proxyTargets().map(s => `<option value="${s.id}">${esc(s.staff_no)}　${esc(s.name)}（${esc(s.dept)}）</option>`).join('')}</select><span class="hint">本人が出せないときだけ選びます。</span></label>` : ''}
     <div class="wide" id="nfLeave"></div>
     ${t.name === '経費の精算' && !ed && S.boardReady ? `<div class="wide" id="nfReceipt">${receiptBox()}</div>` : ''}
+    ${!ed && S.draftReady && (t.fields || []).some(f => f.k === 'buydept') ? '<div class="wide" id="nfHist"></div>' : ''}
     <div class="wide form" id="nfFields">${(t.fields || []).map(fd => fieldInput(fd, vals[fd.k])).join('')}</div>
     <label class="f" id="nfAmountWrap"><span class="fl">金額（円）</span><input id="nfAmount" inputmode="numeric" value="${ed && ed.amount != null ? ed.amount : pf && pf.amount != null ? pf.amount : ''}" placeholder="例：98000"><span class="hint">お金がかからない場合は空のままで大丈夫です。</span></label>
     <div class="f wide" id="nfBudget"></div>
     <label class="f wide"><span class="fl">件名<span class="req">※必須</span></span><input id="nfTitle" value="${esc(ed ? ed.title : pf && pf.title ? pf.title : '')}" placeholder="例：鉛筆の購入"></label>
+    <div class="wide" id="nfSimilar"></div>
     <label class="f wide"><span class="fl" id="nfBodyLabel">内容</span><textarea id="nfBody" rows="4">${esc(ed ? ed.body : pf ? pf.body : '')}</textarea></label>
     ${S.flowReady && !ed && t.report ? `<label class="f"><span class="fl">理事会の日</span><input id="nfDue" type="date" min="${todayYmd()}" value="" required><span class="hint">この日までに見てもらいます。2日前から、まだ見ていない人にお知らせが届きます。</span></label>
       <div class="f wide"><span class="fl">数字のまとめ<span class="opt">なくても大丈夫</span></span><label class="chk"><input type="checkbox" id="nfSum" ${S.repNums ? 'checked' : ''}><span>勤怠と稟議の数字のまとめ（1枚）を付ける：時間外の多い部署・今月の購入の合計・部署の予算の残り</span></label><div id="nfSumBox">${S.repNums ? repSumHtml(S.repNums) : ''}</div></div>`
-    : S.flowReady && !ed ? `<label class="f"><span class="fl">決裁の期限<span class="opt">なくても大丈夫</span></span><input id="nfDue" type="date" min="${todayYmd()}" value=""><span class="hint">この日までに決めてほしいとき。2日前から回る先の人にお知らせが届きます。</span></label>` : ''}
+    : S.flowReady && !ed ? `<label class="f"><span class="fl">決裁の期限<span class="opt">なくても大丈夫</span></span><input id="nfDue" type="date" min="${todayYmd()}" value="${esc(pf && pf.due && pf.due >= todayYmd() ? pf.due : '')}"><span class="hint">この日までに決めてほしいとき。2日前から回る先の人にお知らせが届きます。</span></label>` : ''}
     <div class="f wide"><span class="fl">添付書類<span class="opt">なくても大丈夫</span></span>
       ${ed && filesOf(ed.id).length ? `<p class="hint" style="margin:0 0 6px">今の添付：${filesOf(ed.id).map(f => esc(f.name)).join('、')}（外すときは申請の画面で）</p>` : ''}
       ${!S.filesReady ? '<p class="hint" style="margin:0">添付書類は、まだ準備中です（Supabase への貼り直しが終わると使えます）。</p>' : ''}
@@ -1118,7 +1125,7 @@ VIEWS.new = function () {
    <aside class="panel routebox"><h2>この順番で回ります</h2><div id="nfProxyNote"></div><div class="route" id="nfRoute"></div><p class="hint" id="nfRouteNote"></p></aside>
   </div>
   <div id="nfConfirm" hidden></div>
-  <div class="actbar" id="nfActEdit">${ed ? `<button class="btn" type="button" data-open="${ed.id}">やめる</button>` : `<button class="btn" type="button" data-a="chgType">${icon('back')}種類を選び直す</button>`}<span class="sp"></span><button class="btn primary" type="button" data-a="toConfirm">確かめる画面へ進む${icon('chevr')}</button></div>
+  <div class="actbar" id="nfActEdit">${ed ? `<button class="btn" type="button" data-open="${ed.id}">やめる</button>` : `<button class="btn" type="button" data-a="chgType">${icon('back')}種類を選び直す</button>`}<span class="sp"></span>${!ed && S.draftReady ? `<button class="btn" type="button" data-a="saveDraft">${icon('doc')}下書きに残す</button>` : ''}<button class="btn primary" type="button" data-a="toConfirm">確かめる画面へ進む${icon('chevr')}</button></div>
   <div class="actbar" id="nfActConfirm" hidden><button class="btn" type="button" data-a="backToEdit">${icon('back')}戻って直す</button><span class="sp"></span><button class="btn primary" type="submit">${icon('send')}${ed ? 'この内容で出し直す' : 'この内容で申請する'}</button></div>
   </form>`;
 };
@@ -1133,6 +1140,7 @@ function typeStep(types) {
   const gid = g => 'tg' + GRP_ORDER.concat(groups).indexOf(g);
   return `${pageHead('申請する', '出したい申請の種類を選んでください。ぜんぶの種類がこの画面に並んでいます。')}
   ${stepBar(1)}
+  ${draftsPanel()}
   ${fav.length ? `<section class="tfav"><h2 class="tfh">${icon('star')}よく使う</h2><ul class="favlist">${fav.map(x => `<li><button type="button" class="typeitem" data-type="${x.id}" title="${esc(x.description || '')}"><span class="x"><b>${esc(x.name)}</b><span>${esc((x.description || '').split('。')[0])}</span></span>${icon('chevr')}</button></li>`).join('')}</ul></section>` : ''}
   <nav class="tjump" aria-label="申請の区分">${groups.map(g => `<a href="#${gid(g)}" data-jump="${gid(g)}">${icon(GRP_ICON[g] || 'doc')}${esc(g)}<i>${types.filter(x => gOf(x) === g).length}</i></a>`).join('')}</nav>
   <div class="typerows">${groups.map(g => `<section class="tgroup" id="${gid(g)}"><h2 class="tgh">${icon(GRP_ICON[g] || 'doc')}${esc(g)}</h2>
@@ -1221,6 +1229,94 @@ async function openFile(f) {
   if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
 }
 
+// ---- 下書き（12/1）：途中で止めて、あとで続きを書ける。見られるのは自分だけ。
+function draftsPanel() {
+  if (!S.draftReady || !S.drafts.length) return '';
+  return `<section class="panel flush drafts"><div class="panel-h"><h2>${icon('doc')}書きかけの下書き（${S.drafts.length}件）</h2></div>
+    <ul class="mini">${S.drafts.map(d => `<li><div class="x"><b>${esc(d.title || '（件名なし）')}</b><span class="sub">${esc(T(d.type_id)?.name || '')}・${fmtAt(d.updated_at)} に残した</span></div>
+      <button class="btn sm primary" type="button" data-a="openDraft" data-id="${d.id}">続きを書く</button><button class="btn sm" type="button" data-a="delDraft" data-id="${d.id}">消す</button></li>`).join('')}</ul></section>`;
+}
+function draftData() {
+  const { t } = formState();
+  const vals = {}; (t.fields || []).forEach(fd => { const v = ($(`#fd_${fd.k}`)?.value || '').trim(); if (v) vals[fd.k] = v; });
+  const am = parseInt(($('#nfAmount')?.value || '').replace(/[^0-9]/g, ''), 10);
+  return { t, title: $('#nfTitle').value.trim(), data: { vals, amount: Number.isFinite(am) ? am : null, title: $('#nfTitle').value.trim(), body: $('#nfBody').value, due: $('#nfDue')?.value || '' } };
+}
+function openDraft(id) {
+  const d = S.drafts.find(x => x.id === id), t = d && T(d.type_id);
+  if (!t || !t.in_use) { toast('この種類はいま使えません'); return; }
+  const x = d.data || {};
+  S.prefill = { type: t.id, vals: x.vals || {}, body: x.body || '', title: x.title || '', amount: x.amount ?? null, due: x.due || '' };
+  S.view = 'new'; S.open = null; S.edit = null; S.step = 2; S.newType = t.id; S.pick = []; S.titleTouched = !!x.title; S.notesOpen = false; S.draftId = d.id;
+  render(); window.scrollTo({ top: 0 });
+}
+
+// ---- 物品購入：前に買った物から選ぶ・同じ物を最近買っていないかの注意（12/1）
+// 記録は部署ごとに1回だけ読みに行く（purchase_history。内容の文や添付は返ってこない）
+S.hist = {};
+function histOf(deptId) {
+  if (!deptId || !S.draftReady) return null;
+  if (!S.hist[deptId]) {
+    S.hist[deptId] = { loading: true, list: [] };
+    sb.rpc('purchase_history', { p_dept: deptId }).then(({ data, error }) => {
+      S.hist[deptId] = { list: error ? [] : (data || []) };
+      if ($('#nf')) updateForm(false);
+    });
+  }
+  return S.hist[deptId];
+}
+const PNOISE = /(の)?(購入|更新|修理|入れ替え|入替|交換|補充|買い替え|買替|新規|追加|増設|の件|について)|[\s　・、。（）()「」]/g;
+const pnorm = t => toHalf(t).toLowerCase().replace(PNOISE, '');
+function similarTitle(a, b) {
+  const x = pnorm(a), y = pnorm(b);
+  if (x.length < 2 || y.length < 2) return false;
+  if (x.includes(y) || y.includes(x)) return true;
+  const bg = z => new Set([...Array(z.length - 1).keys()].map(i => z.slice(i, i + 2)));
+  const bx = bg(x), by = bg(y); let n = 0; bx.forEach(k => { if (by.has(k)) n++; });
+  return n >= 2 && n / Math.min(bx.size, by.size) >= 0.6;
+}
+// 前に買った物：同じ件名をまとめ、よく買う順（同じなら新しい順）に
+function favItems(list) {
+  const m = new Map();
+  list.forEach(h => { const k = pnorm(h.title) || h.title; const e = m.get(k); if (e) e.n++; else m.set(k, { h, n: 1 }); });
+  return [...m.values()].sort((a, b) => b.n - a.n || Date.parse(b.h.created_at) - Date.parse(a.h.created_at)).slice(0, 15);
+}
+function histBoxes(t, details, owner, ed) {
+  const hb = $('#nfHist'), sb2 = $('#nfSimilar');
+  if (!hb && !sb2) return;
+  const deptId = formBuyDept(details, owner);
+  const h = (t.fields || []).some(f => f.k === 'buydept') ? histOf(deptId) : null;
+  const dn = deptById(deptId)?.name || '';
+  if (hb) {
+    const favs = h ? favItems(h.list) : [];
+    hb.innerHTML = !h ? '' : h.loading ? `<div class="histbox"><span class="sub">${esc(dn)}で前に買った物を読んでいます…</span></div>`
+      : favs.length ? `<div class="histbox"><label class="f"><span class="fl">${icon('star')}前に買った物から選ぶ<span class="opt">なくても大丈夫</span></span>
+        <select id="nfFav"><option value="">${esc(dn)}で前に買った物（${favs.length}件）から選ぶ</option>${favs.map(({ h: x, n }) => `<option value="${x.id}">${esc(x.title)}　${x.amount != null ? yen(x.amount) : ''}${n > 1 ? `・${n}回` : ''}・${md(ymdOf(Date.parse(x.created_at)))}</option>`).join('')}</select>
+        <span class="hint">選ぶと、件名・金額・物の種類・購入先・設置場所が入ります。金額は前のときのものなので、見積りに合わせて直してください。</span></label></div>`
+      : `<div class="histbox"><span class="sub">${icon('star')}${esc(dn)}で前に買った物はまだありません（買うと、ここから選べるようになります）。</span></div>`;
+  }
+  if (sb2) {
+    const title = $('#nfTitle').value.trim();
+    const since = Date.now() - 180 * DAY;
+    const hits = h && !h.loading && title ? h.list.filter(x => Date.parse(x.created_at) >= since && (!ed || x.id !== ed.id) && similarTitle(title, x.title)).slice(0, 3) : [];
+    sb2.innerHTML = hits.length ? `<div class="infobox warn">${icon('warn')}<div><b>${esc(dn)}で、最近 似た物を申請しています</b>
+      <span class="sub">同じ物を二重に買っていないか確かめてください（出すことはできます）。</span>
+      <ul class="simlist">${hits.map(x => `<li><b>${esc(x.title)}</b>　${x.amount != null ? yen(x.amount) : ''}・${md(ymdOf(Date.parse(x.created_at)))}・${esc(x.owner)}さん・${x.status === 'ok' ? '決裁済み' : '回覧中'}</li>`).join('')}</ul></div></div>` : '';
+  }
+}
+function applyFav(id) {
+  const { t, owner, details } = formState();
+  const h = histOf(formBuyDept(details, owner)); const x = h && h.list.find(y => y.id === id); if (!x) return;
+  $('#nfTitle').value = x.title; S.titleTouched = true;
+  if (x.amount != null) $('#nfAmount').value = x.amount;
+  (x.details || []).forEach(d => { if (['buydept', 'reason'].includes(d.k)) return; const el = $(`#fd_${d.k}`); if (el && [...(el.options || [])].some(o => o.value === d.value || o.text === d.value) || (el && el.tagName === 'INPUT')) el.value = d.value; });
+  updateForm(false);
+  toast(`「${x.title}」の内容を入れました。金額と区分を確かめてください`);
+}
+
+// 承認・差し戻しのときの、よく使うひとこと（押すとコメント欄に入る）
+const CM_PHRASES = ['了承します', '急いで進めてください', '見積りを2社分そろえてください', '金額の根拠を内容に書いてください', '予算の残りを確かめてください', '今年度は見送ってください'];
+
 // 区分しだいで出る項目（show: {k, in}）。見えていない項目は、出さない・必須にもしない。
 const fieldOn = fd => !fd.show || (fd.show.in || []).includes(($(`#fd_${fd.show.k}`)?.value || '').trim());
 const kubunOf = r => dval(r, 'kubun');
@@ -1305,6 +1401,7 @@ function updateForm(first) {
           ${a ? `<span class="nx">この申請 ${yen(a)} を入れると、残り <b class="${bs.after - a < 0 ? 'neg' : ''}">${yen(bs.after - a)}</b>（申請中の分も引いた額）${bs.after - a < 0 ? '<br>予算を超えます。超える理由を内容に書いてください（出すことはできます）' : ''}</span>` : ''}</div></div>`;
     }
   }
+  histBoxes(t, details, owner, ed);
   const pr = previewRoute(t.id, amount, owner, filer, details);
   const chips = pr.filter(s => !(s.on && !s.ids.length)).map(s => {
     const cond = [s.min != null ? `${yen(s.min)}以上` : '', s.cond ? `${s.cond}` : ''].filter(Boolean).join('・');
@@ -1371,6 +1468,7 @@ async function submitForm() {
     if (t.report) return `報告を出しました。${sanNames(S.circ.filter(x => x.ringi_id === id).map(x => x.staff_id))}に回覧しました`;
     return c ? `申請しました。いま${c.label}（${sanNames(c.approver_ids)}）の決裁待ちです` : '申請しました。回る段がないため、そのまま決裁になりました';
   });
+  if (ok && S.draftId) { const did = S.draftId; S.draftId = null; S.drafts = S.drafts.filter(x => x.id !== did); sb.rpc('delete_draft', { p_id: did }).then(() => {}); }
   if (ok) { S.open = ok.data; S.titleTouched = false; S.receipt = null; S.repNums = null; await afterSubmitFiles(ok.data); render(); window.scrollTo({ top: 0 }); }
 }
 
@@ -1406,7 +1504,7 @@ function detail(r) {
     ${pxy ? `<p class="sub" style="margin:4px 0 0">${esc(P(pxy).name)}さんは ${md(awayOf(pxy).to_d)} まで留守です。承認すると、印の欄とやり取りの記録に「${esc(P(pxy).name)}の代わり」と残ります。</p>` : ''}
     ${c.mode === 'all' ? `<p class="sub" style="margin:4px 0 0">この段は<b>合議</b>です。${esc(names(c.approver_ids))} の全員が確認すると次へ進みます。${c.approver_ids.some(x => signedBy(r, x)) ? `確認ずみ：${esc(names(c.approver_ids.filter(x => signedBy(r, x))))}。` : ''}</p>`
       : c.approver_ids.length > 1 ? `<p class="sub" style="margin:4px 0 0">この段は ${esc(names(c.approver_ids))} のどなたか1人が承認すると次へ進みます。</p>` : ''}
-    <label class="f" style="margin-top:14px"><span class="fl">コメント</span><textarea id="cm" rows="2" placeholder="例：見積りを2社分そろえてください"></textarea><span class="hint">承認のときはなくても大丈夫です。差し戻し・却下のときは理由を書いてください。</span></label>
+    <label class="f" style="margin-top:14px"><span class="fl">コメント</span><textarea id="cm" rows="2" placeholder="例：見積りを2社分そろえてください"></textarea><span class="phr">${CM_PHRASES.map(t => `<button type="button" class="chipbtn" data-a="cmPhrase" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</span><span class="hint">承認のときはなくても大丈夫です。差し戻し・却下のときは理由を書いてください。</span></label>
     <div class="actbar inpanel"><button class="btn primary" type="button" data-a="approve" data-id="${r.id}">${icon('check')}${c.mode === 'all' ? '確認した（合議）' : '承認する'}</button><button class="btn" type="button" data-a="back" data-id="${r.id}">${icon('undo')}差し戻す</button><span class="sp"></span><button class="btn text danger" type="button" data-a="reject" data-id="${r.id}">却下する</button></div></section>`;
   } else if (c) {
     action = `<section class="panel infocard"><p style="margin:0"><b>いま ${esc(sanNames(pendingOf(r, c)))}の${c.mode === 'all' ? '確認' : '決裁'}待ちです</b>（${esc(c.label)}${c.mode === 'all' ? '・合議' : ''}・${waitDays(r)}日）。${c.mode === 'all' && c.approver_ids.some(x => signedBy(r, x)) ? `${esc(names(c.approver_ids.filter(x => signedBy(r, x))))}は確認ずみ。` : ''}${route.some(x => x.approver_ids.includes(S.me.id) && x.step_no > r.stage) ? 'あなたの番はこのあとです。' : ''}</p>
@@ -1446,11 +1544,19 @@ function detail(r) {
   // 承認の流れ（申請 → 各段 → 決裁）を横に並べた図
   const stateOf = i => route[i].stamped_by ? 'done' : (c && i === r.stage) ? 'now' : ((r.status === 'back' || r.status === 'no') && i === r.stage) ? 'stop' : 'todo';
   const node = (st, mark, label, who, when, tag = '') => `<li class="${st}"><span class="fd">${mark}</span><div class="fb"><div class="fl">${label}${tag}</div><div class="fw">${who}</div>${when ? `<div class="ft num">${when}</div>` : ''}</div></li>`;
-  const flow = `<ol class="flow">
+  // 段ごとにかかった日数（前の段が終わってから、この段が終わるまで）と、申請からの日数（12/1）
+  const span = (a, b) => { const d = Math.floor((Date.parse(b) - Date.parse(a)) / DAY); return d <= 0 ? 'その日のうち' : `${d}日`; };
+  const doneAt = i => { for (let j = i - 1; j >= 0; j--) if (route[j].stamped_at) return route[j].stamped_at; return r.created_at; };
+  const took = i => route[i].stamped_at ? `<span class="took">${span(doneAt(i), route[i].stamped_at)}かかった</span>` : '';
+  const totalD = Math.floor(((decidedAt(r) ? Date.parse(decidedAt(r)) : Date.now()) - Date.parse(r.created_at)) / DAY);
+  const cNow = c && r.status === 'wait' ? c : null;
+  const daysLine = t?.report ? '' : `<p class="daysline">${icon('clock')}${r.status === 'ok' && decidedAt(r) ? `申請から決裁まで <b>${totalD <= 0 ? 'その日のうち' : totalD + '日'}</b>`
+    : `申請から <b>${totalD}日</b>${cNow ? `・いま <b>${esc(cNow.label)}</b> で <b>${waitDays(r)}日</b> 止まっています` : ''}`}</p>`;
+  const flow = `${daysLine}<ol class="flow">
     ${node('done', icon('send'), '申請', esc(owner.name), fmtAt(r.created_at))}
     ${route.map((s, i) => { const st = stateOf(i); return node(st, st === 'done' ? icon('check') : st === 'stop' ? '!' : i + 1,
       esc(s.label), s.mode === 'all' ? `${s.approver_ids.map(x => `${S.signs.some(g => g.ringi_id === r.id && g.step_no === s.step_no && g.staff_id === x) || s.stamped_by === x ? '✓' : ''}${esc(P(x).name)}`).join('・')}<span class="muted">（合議・全員）</span>` : `${esc(names(s.approver_ids))}${s.approver_ids.length > 1 ? '<span class="muted">（どなたか1人）</span>' : ''}`,
-      s.mode === 'all' && s.stamped_by ? `${fmtAt(s.stamped_at)} 全員の確認がそろう` : s.stamped_by ? `${fmtAt(s.stamped_at)} ${esc(P(s.stamped_by).name)}${s.proxy_for ? `（${esc(P(s.proxy_for).name)}の代わり）` : ''}` : st === 'now' ? `${waitDays(r)}日待っています${s.approver_ids.some(awayOf) ? `・${esc(s.approver_ids.filter(awayOf).map(i => P(i).name).join('・'))}は留守` : ''}` : '',
+      s.mode === 'all' && s.stamped_by ? `${fmtAt(s.stamped_at)} 全員の確認がそろう` : s.stamped_by ? `${fmtAt(s.stamped_at)} ${esc(P(s.stamped_by).name)}${s.proxy_for ? `（${esc(P(s.proxy_for).name)}の代わり）` : ''}${took(i)}` : st === 'now' ? `${waitDays(r)}日待っています${s.approver_ids.some(awayOf) ? `・${esc(s.approver_ids.filter(awayOf).map(i => P(i).name).join('・'))}は留守` : ''}` : '',
       st === 'now' ? '<span class="lbl wait">いまの番</span>' : st === 'stop' ? `<span class="lbl back">${r.status === 'back' ? '差し戻し' : '却下'}</span>` : ''); }).join('')}
     ${node(r.status === 'ok' ? 'done fin' : 'todo fin', icon('flag'), '決裁', r.status === 'ok' ? '決裁されました' : 'すべて承認されると決裁', decidedAt(r) ? fmtAt(decidedAt(r)) : '')}
   </ol>`;
@@ -1827,7 +1933,7 @@ function buyCard(r) {
     ${nx[0] === 'order' ? `<label class="f"><span class="fl">発注先</span><input id="buyText" value="${esc(dval(r, 'vendor'))}" placeholder="例：〇〇医科器械"></label>` : ''}
     ${nx[0] === 'deliver' ? `<label class="f"><span class="fl">メモ<span class="opt">なくても大丈夫</span></span><input id="buyText" placeholder="例：2台とも動くのを確かめた"></label>` : ''}
     ${nx[0] === 'invoice' ? `<label class="f"><span class="fl">請求書の金額（円）</span><input id="buyAmt" inputmode="numeric" value="${r.amount ?? ''}"></label>` : ''}
-    <button class="btn primary" type="submit">${icon('check')}${{ order: '発注した', deliver: '納品を確かめた', invoice: '請求書を確かめた', pay: '支払った' }[nx[0]]}</button></form>` : '';
+    <button class="btn primary" type="submit">${icon('check')}${{ order: '発注した', deliver: isMine(r) ? '受け取った（納品を確かめた）' : '納品を確かめた', invoice: '請求書を確かめた', pay: '支払った' }[nx[0]]}</button></form>` : '';
   return `<section class="panel buy"><div class="ph2"><h2>購入の進み</h2>${!nx ? '<span class="lbl ok">支払いまで終わりました</span>' : `<span class="lbl wait">つぎは${nx[1]}</span>`}</div>
     <ol class="bsteps">${steps.map(([st, l, d, w]) => `<li class="${st}"><span class="bd">${st === 'done' || st === 'ok' ? icon('check') : ''}</span><div><b>${l}</b>${d ? `<span class="num">${d}</span>` : ''}${w ? `<span class="sub">${w}</span>` : ''}</div></li>`).join('')}</ol>
     ${form}</section>`;
@@ -2375,15 +2481,15 @@ function copyRingi(r) {
   const t = T(r.type_id); if (!t || !t.in_use) { toast('この種類はいま使えません'); return; }
   const vals = {};
   (r.details || []).forEach(d => { const fd = (t.fields || []).find(f => f.k === d.k); if (fd && fd.kind !== 'date') vals[d.k] = d.value; });
-  S.prefill = { type: t.id, vals, body: r.body || '', title: t.use_amount ? r.title : '', amount: t.use_amount ? r.amount : null, from: r.id };
+  S.prefill = { type: t.id, vals, body: r.body || '', title: t.use_amount ? r.title : '', amount: t.use_amount ? r.amount : null, from: r.id }; S.draftId = null;
   S.view = 'new'; S.open = null; S.edit = null; S.step = 2; S.newType = t.id; S.pick = []; S.titleTouched = !!t.use_amount; S.notesOpen = false;
   render(); window.scrollTo({ top: 0 });
 }
 function openNew(t) {
-  S.prefill = null; S.view = 'new'; S.open = null; S.edit = null; S.step = 2; S.newType = t.id; S.pick = []; S.titleTouched = false; S.notesOpen = false;
+  S.draftId = null; S.prefill = null; S.view = 'new'; S.open = null; S.edit = null; S.step = 2; S.newType = t.id; S.pick = []; S.titleTouched = false; S.notesOpen = false;
   render(); window.scrollTo({ top: 0 });
 }
-function go(v) { S.prefill = null; S.teamWho = null; S.docOpen = null; S.docEdit = null; S.docVer = null; S.bulNew = false; S.bookSel = null; S.receipt = null; if (v === 'audit') S.audit = null; if (v !== 'new' || S.view !== 'new') S.pick = []; if (v === 'new') S.step = 1; S.view = v; S.open = null; S.edit = null; S.notesOpen = false; S.titleTouched = false; S.moreOpen = false; render(); window.scrollTo({ top: 0 }); }
+function go(v) { if (v === 'new') S.draftId = null; S.prefill = null; S.teamWho = null; S.docOpen = null; S.docEdit = null; S.docVer = null; S.bulNew = false; S.bookSel = null; S.receipt = null; if (v === 'audit') S.audit = null; if (v !== 'new' || S.view !== 'new') S.pick = []; if (v === 'new') S.step = 1; S.view = v; S.open = null; S.edit = null; S.notesOpen = false; S.titleTouched = false; S.moreOpen = false; render(); window.scrollTo({ top: 0 }); }
 function openR(id) {
   if (S.open !== +id) S.wdOpen = false;
   S.open = +id; S.edit = null; S.notesOpen = false; S.moreOpen = false;
@@ -2409,7 +2515,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'bell') { S.notesOpen = !S.notesOpen; renderNotes(); return; }
   if (d.nav) { if (d.lf) S.listFilter = d.lf; S.moreOpen = false; go(d.nav); if (d.to) setTimeout(() => document.getElementById(d.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); return; }
   if (d.lf) { S.listFilter = d.lf; render(); return; }
-  if (d.type) { S.newType = +d.type; S.step = 2; S.titleTouched = false; S.pick = []; render(); window.scrollTo({ top: 0 }); return; }
+  if (d.type) { S.draftId = null; S.newType = +d.type; S.step = 2; S.titleTouched = false; S.pick = []; render(); window.scrollTo({ top: 0 }); return; }
   if (d.ibt) { S.inboxTab = d.ibt; S.sel.clear(); render(); return; }
   if (d.filter) { S.filter = d.filter; render(); return; }
   if (d.who) { S.teamWho = S.teamWho === d.who ? null : d.who; render(); if (S.teamWho) setTimeout(() => $('#teamWho')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); return; }
@@ -2419,6 +2525,17 @@ document.addEventListener('click', async e => {
   if (a === 'noop') return;
   if (a === 'print') { doPrint('main'); return; }
   if (a === 'copy') { copyRingi(r); return; }
+  if (a === 'openDraft') { openDraft(+d.id); return; }
+  if (a === 'delDraft') { if (await rpc('delete_draft', { p_id: +d.id }, '下書きを消しました')) { S.drafts = S.drafts.filter(x => x.id !== +d.id); render(); } return; }
+  if (a === 'saveDraft') {
+    const x = draftData();
+    // 残したあと画面が描き直されても、入れた内容がそのまま残るようにしておく
+    S.prefill = { type: x.t.id, vals: x.data.vals, body: x.data.body, title: x.data.title, amount: x.data.amount, due: x.data.due }; S.titleTouched = !!x.data.title;
+    const ok = await rpc('save_draft', { p_id: S.draftId || null, p_type: x.t.id, p_title: x.title, p_data: x.data }, '下書きに残しました。「申請する」の画面から続きを書けます');
+    if (ok && ok.data) S.draftId = ok.data;
+    return;
+  }
+  if (a === 'cmPhrase') { const el = $('#cm'); if (el) { el.value = (el.value.trim() ? el.value.trim() + '\n' : '') + d.t; el.focus(); } return; }
   if (a === 'newLeave') { const lt = typeByName('有給休暇'); if (lt) openNew(lt); else toast('有給休暇の種類が見つかりません'); return; }
   if (a === 'remind') { await rpc('remind_ringi', { p_id: r.id }, () => { const c = cur(R(r.id)); return `${c ? sanNames(c.approver_ids) : ''}に催促のお知らせを送りました`; }); return; }
   if (a === 'qClear') { S.qs[S.view] = null; render(); return; }
@@ -2544,8 +2661,8 @@ document.addEventListener('submit', e => {
   }
 });
 document.addEventListener('input', e => {
-  if (e.target.id === 'nfTitle') { S.titleTouched = true; return; }
-  if ($('#nf') && (e.target.id === 'nfAmount' || e.target.dataset.fd)) updateForm(false);
+  if (e.target.id === 'nfTitle') S.titleTouched = true;
+  if ($('#nf') && (e.target.id === 'nfAmount' || e.target.id === 'nfTitle' || e.target.dataset.fd)) updateForm(false);
 });
 document.addEventListener('change', async e => {
   const el = e.target;
@@ -2562,6 +2679,7 @@ document.addEventListener('change', async e => {
     } finally { S.busy = false; render(); }
     return;
   }
+  if (e.target.id === 'nfFav' && e.target.value) { applyFav(+e.target.value); return; }
   if ($('#nf') && (e.target.id === 'nfProxy' || e.target.dataset.fd)) updateForm(false);
   if (el.id === 'tmDept') { S.teamDept = +el.value; S.teamWho = null; render(); }
 });

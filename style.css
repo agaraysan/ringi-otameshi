@@ -782,6 +782,14 @@ button.pchip:hover{background:var(--key-soft)}
 .teamt td{font-size:15px}
 .teamt tbody tr:last-child td{border-bottom:0}
 
+/* 左のメニューが画面の高さより長いとき（総務など）、メニューの中だけで上下に動かせるようにする */
+@media (min-width:761px){
+  #nav{max-height:calc(100vh - var(--top-h) - 40px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-right:-6px;padding-right:6px}
+}
+/* 休みの希望の表（31日分）は、はみ出したら横に動かす */
+.wgrid{overflow-x:auto}
+.teamt td:first-child{min-width:160px}
+
 /* ---------------------------------------------------------------- 中くらいの画面 */
 @media (max-width:1180px){
   .main{padding:28px 28px 80px}
@@ -799,6 +807,55 @@ button.pchip:hover{background:var(--key-soft)}
   .routebox{position:static}
   .dside .panel{margin-bottom:24px}
   .two{grid-template-columns:1fr}
+}
+
+/* 12/1：下書き・前に買った物・似た物の注意・ひとこと・日数 */
+.drafts .mini li{display:flex;align-items:center;gap:8px}
+.drafts .mini .x{flex:1;min-width:0}
+.histbox{padding:12px 14px;border:1px dashed var(--line-strong);border-radius:8px;background:#fafbfc}
+.histbox .f{margin:0}
+.histbox .fl .ic{width:16px;height:16px;vertical-align:-2px;margin-right:4px;color:var(--wait)}
+.infobox.warn{background:var(--wait-bg);border-color:var(--wait-line)}
+.infobox.warn > .ic{color:var(--wait)}
+.simlist{margin:6px 0 0;padding-left:1.2em;font-size:14px}
+.simlist li{margin:2px 0}
+.phr{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chipbtn{border:1px solid var(--line-strong);background:#fff;border-radius:16px;padding:4px 12px;font-size:13px;color:var(--fg);cursor:pointer}
+.chipbtn:hover{border-color:var(--key);background:var(--key-soft);color:var(--key)}
+.daysline{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:14px;color:var(--fg2)}
+.daysline .ic{width:16px;height:16px}
+.daysline b{color:var(--fg)}
+.took{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;background:var(--gray-50);font-size:12px;color:var(--fg2)}
+
+/* ---------------------------------------------------------------- 正方形に近い画面（1280×1024・1024×1024 など） */
+@media (max-width:1280px) and (min-width:761px){
+  .app{grid-template-columns:212px minmax(0,1fr)}
+  .side{padding:16px 10px 20px}
+  #nav button{font-size:15px;min-height:44px;gap:10px;padding:0 10px}
+  #nav button[aria-current=page]::before{left:-10px}
+  .bar{gap:10px;padding:0 10px 0 16px}
+  .me .logo > div{display:none}
+  .me .logo{padding-right:8px}
+  .bell .bl{display:none}
+  .out{white-space:nowrap;padding:0 8px}
+  .nmt{max-width:140px}
+  .qc{overflow-x:auto;scrollbar-width:none;flex:1 1 auto}
+  .qc::-webkit-scrollbar{display:none}
+  .qc .qcard{flex:none}
+  th{padding:12px 10px}
+  td{padding:12px 10px}
+  .c-ttl{min-width:180px}
+  .bkhead,.bkrow{grid-template-columns:140px minmax(520px,1fr)}
+}
+@media (max-width:1100px) and (min-width:761px){
+  .whowrap > .avt{display:none}
+  .dmtab td.c-per,.dmtab td.c-yen,.dmtab th,.teamt th{white-space:normal}
+  .teamt td:first-child{min-width:140px}
+  .qcard .qi{display:none}
+  .qcard{padding:0 10px}
+  .dmtab th,.dmtab td{padding-left:6px;padding-right:6px}
+  .tabs button{padding:12px 12px 9px;font-size:14px}
+  .main{padding:24px 20px 72px}
 }
 
 /* ---------------------------------------------------------------- スマホ */
