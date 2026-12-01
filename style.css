@@ -1870,3 +1870,10 @@ body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
 #view > .wteam{margin-bottom:16px}
 
 .zone-today:has(> :only-child){grid-template-columns:minmax(0,1fr)}
+
+/* 確認事項（12/2）：種類・中身・件数を1行に */
+.hkl li{gap:10px}
+.hkl .hkc{flex:none;font-size:12px;font-weight:700;color:var(--fg2);background:#eef2f8;border-radius:6px;padding:2px 8px;min-width:3.5em;text-align:center}
+.hkl .hkn{flex:none;min-width:26px;height:26px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;color:#fff;background:var(--back)}
+.hkl .hkn.wait{background:var(--wait)}
+.hcard.flash{box-shadow:0 0 0 3px var(--back-line)}

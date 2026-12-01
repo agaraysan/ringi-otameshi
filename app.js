@@ -791,12 +791,11 @@ function wTeam(deptId) {
 // 数字のタイル（案B）
 function homeTiles() {
   const ap = isApprover(), w = ap ? waitingForMe() : [], back = S.ringi.filter(x => isMine(x) && x.status === 'back').length;
-  const wc = myWorkChecks().length, due = nowDue(), late = due.filter(x => x.due && daysTo(x.due) <= 3).length, un = bulToRead().length;
+  const ck = myChecks(), ckn = ck.reduce((a, r) => a + r.n, 0), cats = [...new Set(ck.map(r => r.cat))].map(c => `${c} ${ck.filter(r => r.cat === c).reduce((a, r) => a + r.n, 0)}`).join('・'), due = nowDue(), late = due.filter(x => x.due && daysTo(x.due) <= 3).length, un = bulToRead().length;
   const tl = (ic, cls, l, n, sub, nav) => `<button type="button" class="htile ${n ? cls : 'zero'}" ${nav}><span class="hti">${icon(ic)}</span><span class="htl">${l}</span><b class="htv num">${n}<small>件</small></b><span class="hts">${sub}</span></button>`;
   return `<div class="htiles">
     ${ap ? tl('inbox', w.some(x => waitDays(x) >= 3) ? 'back' : 'turn', `決裁待ち${mgrTag(true)}`, w.length, `3日以上 ${w.filter(x => waitDays(x) >= 3).length}件`, 'data-nav="wait"') : ''}
-    ${tl('undo', 'back', '差し戻し', back, '直して出し直す', 'data-nav="list" data-lf="back"')}
-    ${S.workReady ? tl('warn', 'back', '勤務の確かめ', wc, '打刻・ずれ・本人確認', 'data-nav="work" data-to="dayList"') : ''}
+    ${tl('warn', 'back', '確認事項', ckn, cats || '打刻・差し戻しなど', ck.length === 1 ? ck[0].attr : 'data-a="goChecks"')}
     ${tl('clock', late ? 'back' : 'wait', '期日の用事', due.length, late ? `3日以内 ${late}件` : 'アンケート・年末調整など', 'data-nav="todo"')}
     ${S.boardReady ? tl('mega', 'info', 'お知らせ', un, 'まだ読んでいないもの', 'data-nav="board"') : ''}
   </div>`;
@@ -822,6 +821,24 @@ function myWorkChecks() {
   confirmTodo(S.me.id).forEach(ym => out.push({ t: `${+ym.slice(5)}月の勤務の確認（本人確認）`, sub: `${md(confirmDue(ym))}まで`, cls: 'wait', attr: 'data-nav="work"' }));
   return out;
 }
+// 確認事項（12/2 あがさん）：「勤務　打刻の確認①」「稟議　差し戻し②」のように、種類ごとに件数で並べる
+function myChecks() {
+  const out = [], add = (cat, l, n, attr, cls) => { if (n) out.push({ cat, l, n, attr, cls: cls || 'back' }); };
+  if (S.workReady) {
+    const t = todayYmd(), c = { punch: needPunch() ? 1 : 0, gap: 0 };
+    for (let i = 1; i <= 45; i++) dayInfo(S.me.id, addDays(t, -i)).todo.forEach(k => { if (['miss', 'nopunch'].includes(k.k)) c.punch++; else c.gap++; });
+    add('勤務', '打刻の確認', c.punch, 'data-nav="work" data-to="dayList"');
+    add('勤務', '時間のずれの届', c.gap, 'data-nav="work" data-to="dayList"');
+    add('勤務', '勤務の本人確認', confirmTodo(S.me.id).length, 'data-nav="work"', 'wait');
+  }
+  add('稟議', '差し戻し', S.ringi.filter(x => isMine(x) && x.status === 'back').length, 'data-nav="list" data-lf="back"');
+  const nb = nowDue().filter(x => x.mark === '差し戻し');
+  nb.forEach(x => add('手続き', `${x.label.replace(/（.*$/, '')}の差し戻し`, 1, dueAttr(x)));
+  return out;
+}
+function checksBody(rows) {
+  return `<ul class="hcl hkl">${rows.map(r => `<li class="click" ${r.attr}><span class="hkc">${r.cat}</span><span class="hct">${esc(r.l)}</span><b class="hkn ${r.cls} num">${r.n}</b></li>`).join('')}</ul>`;
+}
 function hcard(o) {
   const n = o.n ?? o.items.length, more = Math.max(0, n - (o.max || 3));
   return `<section class="panel hcard ${n ? o.cls || '' : 'zero'} ${o.wide ? 'wide' : ''}"><div class="hch">
@@ -835,11 +852,13 @@ function homeCards(withTiles) {
   if (ap) { G('act'); const w = waitingForMe().sort((a, b) => waitDays(b) - waitDays(a));
     cards.push(hcard({ ic: 'inbox', cls: w.some(x => waitDays(x) >= 3) ? 'back' : 'turn', title: `決裁待ち${mgrTag()}`, items: w.map(x => ({ t: x.title, sub: `${esc(P(x.owner_id).name)}・${waitDays(x) ? waitDays(x) + '日待ち' : '今日'}`, attr: `data-open="${x.id}"`,
       qa: canBulk(x) ? `<button type="button" class="btn sm primary tq" data-a="quickOk" data-id="${x.id}">承認</button>` : '' })), foot: ['決裁待ちの一覧', 'data-nav="wait"'], empty: 'いま決裁を待っている申請はありません' })); }
+  const ck = myChecks(), ckn = ck.reduce((a, r) => a + r.n, 0);
+  G('act'); if (withTiles) cards.push(hcard({ ic: 'warn', cls: ckn ? 'back' : '', title: '確認事項', n: ckn, items: ck, max: 99, body: ck.length ? checksBody(ck) : null, empty: '確かめることはありません' }));
   const back = S.ringi.filter(x => isMine(x) && x.status === 'back');
-  const mine = S.ringi.filter(x => isMine(x) && (x.status === 'back' || x.status === 'wait')).sort((a, b) => (a.status === 'back' ? 0 : 1) - (b.status === 'back' ? 0 : 1) || b.id - a.id);
-  G('act'); cards.push(hcard({ ic: back.length ? 'undo' : 'doc', cls: back.length ? 'back' : 'turn', title: back.length ? `わたしの申請<span class="hcx back">差し戻し ${back.length}件</span>` : 'わたしの申請（回覧中）', items: mine.map(x => ({ t: x.title, sub: x.status === 'back' ? '<span class="txtback">差し戻し</span>' : esc(curText(x)), attr: `data-open="${x.id}"` })), foot: ['わたしの申請', 'data-nav="list"'], empty: '回っている申請はありません' }));
+  const mine = S.ringi.filter(x => isMine(x) && (withTiles ? x.status === 'wait' : (x.status === 'back' || x.status === 'wait'))).sort((a, b) => (a.status === 'back' ? 0 : 1) - (b.status === 'back' ? 0 : 1) || b.id - a.id);
+  G('act'); cards.push(hcard({ ic: back.length && !withTiles ? 'undo' : 'doc', cls: back.length && !withTiles ? 'back' : 'turn', title: back.length && !withTiles ? `わたしの申請<span class="hcx back">差し戻し ${back.length}件</span>` : 'わたしの申請（回覧中）', items: mine.map(x => ({ t: x.title, sub: x.status === 'back' ? '<span class="txtback">差し戻し</span>' : esc(curText(x)), attr: `data-open="${x.id}"` })), foot: ['わたしの申請', 'data-nav="list"'], empty: '回っている申請はありません' }));
   const wc = myWorkChecks();
-  G('act'); if (S.workReady) cards.push(hcard({ ic: 'warn', cls: wc.length ? 'back' : '', title: '勤務の確かめ', items: wc.map(x => ({ t: x.t, sub: esc(x.sub), attr: x.attr })), foot: ['わたしの勤務', 'data-nav="work" data-to="dayList"'], empty: '届が要るずれはありません' }));
+  G('act'); if (S.workReady && !withTiles) cards.push(hcard({ ic: 'warn', cls: wc.length ? 'back' : '', title: '勤務の確かめ', items: wc.map(x => ({ t: x.t, sub: esc(x.sub), attr: x.attr })), foot: ['わたしの勤務', 'data-nav="work" data-to="dayList"'], empty: '届が要るずれはありません' }));
   G('read'); if (S.boardReady) { const all = S.bul.filter(b => bulLive(b) && isBulTarget(b)).sort((a, b) => b.id - a.id), un = bulToRead();
     cards.push(hcard({ ic: 'mega', cls: un.length ? 'info' : '', title: 'お知らせ', n: un.length, items: all.map(b => { const unread = b.need_read && !bulRead(b) && b.author_id !== S.me.id;
       return { t: b.title, sub: fmtDay(b.created_at), dot: unread, attr: `data-a="goBul" data-b="${b.id}"`, qa: unread ? `<button type="button" class="btn sm tq" data-a="bulRead" data-b="${b.id}">読みました</button>` : '' }; }), max: 4, foot: ['お知らせ', 'data-nav="board"'], empty: 'いまお知らせはありません' })); }
@@ -3170,6 +3189,7 @@ document.addEventListener('click', async e => {
   const a = d.a; if (!a) return;
   if (a === 'printFax') { doPrint('fax'); return; }
   if (a === 'printSum') { doPrint('sum'); return; }
+  if (a === 'goChecks') { const h = [...document.querySelectorAll('.hcard h3')].find(x => x.textContent.startsWith('確認事項')); if (h) { const c = h.closest('.hcard'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1200); } return; }
   if (a === 'goBul') { S.view = 'board'; S.open = null; S.notesOpen = false; S.moreOpen = false; render(); setTimeout(() => { const el = $('#bul' + d.b); if (el) el.scrollIntoView({ block: 'start' }); }, 0); return; }
   if (a === 'circSeen') { const cm = $('#circCm')?.value || null; await rpc('circ_seen', cm ? { p_id: +d.id, p_comment: cm } : { p_id: +d.id }, '「見た」の印を押しました'); return; }
   if (a === 'circAdd') { const who = $('#circWho')?.value; if (!who) { toast('回覧する人を選んでください'); return; } await rpc('circ_add', { p_id: +d.id, p_staff: who }, `${P(who).name}さんに回覧しました`); return; }
