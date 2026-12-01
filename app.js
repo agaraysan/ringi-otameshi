@@ -1981,9 +1981,9 @@ function tripMail(r, a) {
     '――――――――――', `${HOSP.name} ${me.dept} ${me.name}`, `電話 ${HOSP.tel}・FAX ${HOSP.fax}（架空）`, `（申請番号 ${no(r)}）`].join('\n');
   return { subject, body };
 }
-function faxDoc(r) {
+function faxDoc(r, ag) {
   if (!wantsArrange(r)) return '';
-  const a = tripAgent(), me = P(S.me.id);
+  const a = ag || tripAgent(), me = P(S.me.id);
   const kv = tripRows(r).map(([k, x]) => [k, esc(x)]).concat([['くわしい内容', `<span class="pre">${esc(r.body || '')}</span>`]]);
   const today = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
   return `<section class="printdoc fax" aria-hidden="true">
@@ -2031,10 +2031,10 @@ function pdfLibs() {
   if (!pdfLibsP) pdfLibsP = Promise.all(PDF_LIBS.map(u => new Promise((ok, ng) => { const x = document.createElement('script'); x.src = u; x.onload = ok; x.onerror = () => { pdfLibsP = null; ng(new Error('load')); }; document.head.appendChild(x); })));
   return pdfLibsP;
 }
-async function tripPdfBlob(r) {
+async function tripPdfBlob(r, ag) {
   await pdfLibs();
   const box = document.createElement('div');
-  box.innerHTML = faxDoc(r);
+  box.innerHTML = faxDoc(r, ag);
   const el = box.firstElementChild; el.removeAttribute('aria-hidden'); el.classList.add('measure', 'topdf');
   Object.assign(el.style, { display: 'block', position: 'absolute', left: '-10000px', top: '0', width: `${182 * MM}px`, background: '#fff', padding: '0' });
   document.body.appendChild(el);
@@ -2054,8 +2054,8 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(u), 60000);
 }
 const mailtoOf = (to, m) => `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body.replace(/\n/g, '\r\n'))}`;
-async function tripLog(r, how) {
-  const a = tripAgent(); if (!S.tripReady || !a || a.id < 0) return;
+async function tripLog(r, how, a) {
+  if (!S.tripReady || !a || a.id < 0) return;
   const { error } = await sb.rpc('trip_request_made', { p_ringi: r.id, p_agent: a.id, p_how: how });
   if (!error) { await loadAll(); render(); }
 }
@@ -2066,12 +2066,13 @@ async function tripAct(a, r, d) {
     try { await navigator.clipboard.writeText(txt); toast('コピーしました'); } catch { toast('コピーできませんでした。文を選んでコピーしてください'); }
     return;
   }
-  if (a === 'tripFax') { doPrint('fax'); tripLog(r, 'fax'); return; }
+  if (a === 'tripFax') { doPrint('fax'); tripLog(r, 'fax', ag); return; }
   if (S.busy) return;
-  S.busy = true; document.body.classList.add('busy'); toast('依頼書のPDFを作っています…');
+  // 作っている間に代理店を変えられても、PDF・宛先・記録が同じ代理店になるよう、ここで決めた ag だけを使う
+  S.busy = true; document.body.classList.add('busy'); const sel = $('#tripAg'); if (sel) sel.disabled = true; toast('依頼書のPDFを作っています…');
   let blob = null;
-  try { blob = await tripPdfBlob(r); } catch { toast('PDFを作れませんでした。つながりを確かめるか、「依頼書をFAX用に印刷」で「PDFに保存」を選んでください'); }
-  finally { S.busy = false; document.body.classList.remove('busy'); }
+  try { blob = await tripPdfBlob(r, ag); } catch { toast('PDFを作れませんでした。つながりを確かめるか、「依頼書をFAX用に印刷」で「PDFに保存」を選んでください'); }
+  finally { S.busy = false; document.body.classList.remove('busy'); if (sel) sel.disabled = false; }
   if (!blob) return;
   saveBlob(blob, tripFile(r));
   if (a === 'tripPdf') { toast(`保存しました：${tripFile(r)}`); return; }
@@ -2079,7 +2080,7 @@ async function tripAct(a, r, d) {
   window.__lastMailto = href;
   const x = document.createElement('a'); x.href = href; document.body.appendChild(x); x.click(); x.remove();
   toast('PDFを保存して、メールを開きました。保存したPDFを付けて送ってください');
-  await tripLog(r, 'mail');
+  await tripLog(r, 'mail', ag);
   const l = $('#tripLink'), h = $('#tripHref'); if (l && h) { h.href = href; l.hidden = false; }
 }
 
