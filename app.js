@@ -185,10 +185,12 @@ function leaveStat(sid, skipId) {
 const fyOf = ymd => +ymd.slice(5, 7) >= 4 ? +ymd.slice(0, 4) : +ymd.slice(0, 4) - 1;
 const curFy = () => fyOf(todayYmd());
 const isMoney = r => T(r.type_id)?.grp === 'お金・購入' && r.amount != null;
+// お金を出す部署：物品購入で「購入部署」を選んでいればその部署、なければ申請した人の部署
+const buyDeptId = r => { const n = dval(r, 'buydept'); return (n && (S.depts.find(x => x.name === n) || {}).id) || r.dept_id; };
 function budgetStat(deptId, skipId) {
   const fy = curFy();
   const b = S.budgets.find(x => x.dept_id === deptId && x.fy === fy);
-  const rs = S.ringi.filter(r => r.dept_id === deptId && isMoney(r) && r.id !== skipId && fyOf(ymdOf(Date.parse(r.created_at))) === fy);
+  const rs = S.ringi.filter(r => buyDeptId(r) === deptId && isMoney(r) && r.id !== skipId && fyOf(ymdOf(Date.parse(r.created_at))) === fy);
   const sum = st => rs.filter(r => r.status === st).reduce((a, r) => a + num(r.amount), 0);
   const used = sum('ok'), wait = sum('wait');
   if (!b) return { none: true, used, wait };
@@ -418,7 +420,7 @@ function rows(list, empty, opts = {}) {
     ${opts.bulk ? `<td class="c-ck">${canBulk(r) ? `<input type="checkbox" class="bk" data-id="${r.id}" ${S.sel.has(r.id) ? 'checked' : ''} aria-label="${esc(r.title)} を選ぶ">` : `<input type="checkbox" disabled title="お金のかかる申請は、1件ずつ中身を見て承認します" aria-label="まとめて承認できません">`}</td>` : ''}
     ${opts.wait ? `<td class="c-wait num ${r.status === 'wait' && wd >= 3 ? 'late' : ''}">${r.status === 'wait' ? wd + '日' : '—'}</td>` : ''}
     <td class="c-who"><span class="whowrap">${avatar(r.owner_id, 'sm')}<span>${esc(P(r.owner_id).name)}<span class="sub">${esc(P(r.owner_id).dept)}</span></span></span></td>
-    <td class="c-ttl"><span class="tlink">${esc(r.title)}</span><span class="sub">${esc(r.type_name)}${dueTag(r)}${nf ? `<span class="fcount">${icon('clip')}添付 ${nf}</span>` : ''}${r.filer_id !== r.owner_id ? `・${esc(P(r.filer_id).name)}が代わりに申請` : ''}${opts.wait && proxyFor(r) ? `<span class="lbl info sm">${esc(P(proxyFor(r)).name)}さんの代わり</span>` : ''}</span></td>
+    <td class="c-ttl"><span class="tlink">${esc(r.title)}</span><span class="sub">${esc(r.type_name)}${kubunOf(r) ? `・${esc(kubunOf(r))}` : ''}${dueTag(r)}${nf ? `<span class="fcount">${icon('clip')}添付 ${nf}</span>` : ''}${r.filer_id !== r.owner_id ? `・${esc(P(r.filer_id).name)}が代わりに申請` : ''}${opts.wait && proxyFor(r) ? `<span class="lbl info sm">${esc(P(proxyFor(r)).name)}さんの代わり</span>` : ''}</span></td>
     <td class="c-amt r num">${amountOf(r) || '<span class="muted">—</span>'}</td>
     <td class="c-day num"><span class="lb">申請日 </span>${fmtDay(r.created_at)}</td>
     ${opts.dec ? `<td class="c-day c-dec num">${decidedAt(r) ? `<span class="lb">決裁日 </span>${fmtDay(decidedAt(r))}` : '<span class="muted">—</span>'}</td>` : ''}
@@ -938,7 +940,7 @@ VIEWS.away = function () {
 // ---- 部署の予算
 VIEWS.budget = function () {
   if (!S.extraReady || !(S.me.is_soumu || S.me.is_boss || can('budget'))) return VIEWS.home();
-  const ds = S.depts.filter(d => S.me.is_soumu || can('budget') || S.budgets.some(b => b.dept_id === d.id) || S.ringi.some(r => r.dept_id === d.id));
+  const ds = S.depts.filter(d => S.me.is_soumu || can('budget') || S.budgets.some(b => b.dept_id === d.id) || S.ringi.some(r => buyDeptId(r) === d.id));
   const tot = { amount: 0, used: 0, wait: 0 };
   const rowsH = ds.map(d => {
     const bs = budgetStat(d.id);
@@ -959,11 +961,12 @@ VIEWS.budget = function () {
 };
 
 // ---- 探す（言葉・金額・申請日・種類）と、Excel で開ける形（CSV）の書き出し
-const Q = () => S.qs[S.view] || (S.qs[S.view] = { q: '', type: '', min: '', max: '', from: '', to: '' });
-const qOn = q => !!(q.q || q.type || q.min || q.max || q.from || q.to);
+const Q = () => S.qs[S.view] || (S.qs[S.view] = { q: '', type: '', kubun: '', min: '', max: '', from: '', to: '' });
+const qOn = q => !!(q.q || q.type || q.kubun || q.min || q.max || q.from || q.to);
 const toHalf = t => String(t || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' ');
 function qMatch(r, q) {
   if (q.type && r.type_name !== q.type) return false;
+  if (q.kubun && kubunOf(r) !== q.kubun) return false;
   const amt = r.amount == null ? null : +r.amount;
   const yenv = v => parseInt(toHalf(v).replace(/[^0-9]/g, ''), 10);
   if (q.min && !(amt != null && amt >= yenv(q.min))) return false;
@@ -981,9 +984,14 @@ function qMatch(r, q) {
 function searchBar(list) {
   const q = Q();
   const types = [...new Set(list.map(r => r.type_name))];
+  // 購入の区分（新しく買う・修理…）。種類で決めた順に並べる
+  const kOpts = S.types.flatMap(x => x.fields || []).find(f => f.k === 'kubun')?.options || [];
+  const kHas = [...new Set(list.map(kubunOf).filter(Boolean))];
+  const kubuns = [...kOpts.filter(k => kHas.includes(k)), ...kHas.filter(k => !kOpts.includes(k))];
   return `<form class="sbar" id="sf" role="search">
     <label class="f sq"><span class="fl">言葉で探す</span><span class="sin">${icon('search')}<input id="sfQ" value="${esc(q.q)}" placeholder="件名・内容・申請者・申請番号など"></span></label>
     <label class="f"><span class="fl">種類</span><select id="sfType"><option value="">すべて</option>${types.map(t => `<option ${t === q.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+    ${kubuns.length || q.kubun ? `<label class="f"><span class="fl">購入の区分</span><select id="sfKubun"><option value="">すべて</option>${kubuns.map(k => `<option ${k === q.kubun ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>` : ''}
     <div class="f"><span class="fl">金額（円）</span><span class="rng"><input id="sfMin" inputmode="numeric" value="${esc(q.min)}" placeholder="下限" aria-label="金額の下限">〜<input id="sfMax" inputmode="numeric" value="${esc(q.max)}" placeholder="上限" aria-label="金額の上限"></span></div>
     <div class="f"><span class="fl">申請日</span><span class="rng"><input id="sfFrom" type="date" value="${esc(q.from)}" aria-label="申請日（から）">〜<input id="sfTo" type="date" value="${esc(q.to)}" aria-label="申請日（まで）"></span></div>
     <div class="sbtn"><button class="btn primary" type="submit">${icon('search')}探す</button>${qOn(q) ? '<button class="btn text" type="button" data-a="qClear">条件を消す</button>' : ''}</div>
@@ -995,8 +1003,8 @@ const listFoot = (n, total) => `<div class="lfoot"><span class="sub">${n === tot
 const STL = { wait: '回覧中', ok: '決裁済み', back: '差し戻し', no: '却下', wd: '取り下げ' };
 function downloadCsv(list) {
   const cell = v => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const head = ['申請番号', '種類', '件名', '申請者', '部署', '代わりに申請した人', '金額', '申請日', '状況', 'いまの段', '決裁日', '内容', '項目'];
-  const lines = list.map(r => { const c = cur(r); return [no(r), r.type_name, r.title, P(r.owner_id).name, P(r.owner_id).dept,
+  const head = ['申請番号', '種類', '区分', '件名', '申請者', '部署', '代わりに申請した人', '金額', '申請日', '状況', 'いまの段', '決裁日', '内容', '項目'];
+  const lines = list.map(r => { const c = cur(r); return [no(r), r.type_name, kubunOf(r), r.title, P(r.owner_id).name, P(r.owner_id).dept,
     r.filer_id !== r.owner_id ? P(r.filer_id).name : '', r.amount ?? '', ymdOf(Date.parse(r.created_at)), STL[r.status] || r.status,
     c ? `${c.label}（${names(c.approver_ids)}）` : '', decidedAt(r) ? ymdOf(Date.parse(decidedAt(r))) : '', r.body,
     (r.details || []).map(d => `${d.label}：${d.value}`).join(' ／ ')].map(cell).join(','); });
@@ -1054,8 +1062,10 @@ function fieldInput(fd, val) {
   if (fd.kind === 'select') input = `<select id="${id}" data-fd="${esc(fd.k)}">${fd.required ? '' : '<option value=""></option>'}${(fd.options || []).map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   else if (fd.kind === 'date') input = `<input id="${id}" data-fd="${esc(fd.k)}" type="date" value="${esc(val || '')}">`;
   else if (fd.kind === 'time') input = `<input id="${id}" data-fd="${esc(fd.k)}" type="time" step="300" value="${esc(val || '')}">`;
+  else if (fd.kind === 'dept') input = `<select id="${id}" data-fd="${esc(fd.k)}">${S.depts.filter(d => d.parent_id).map(d => `<option ${d.name === val ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>`;
+  else if (fd.kind === 'textarea') input = `<textarea id="${id}" data-fd="${esc(fd.k)}" rows="2">${esc(val || '')}</textarea>`;
   else input = `<input id="${id}" data-fd="${esc(fd.k)}" value="${esc(val || '')}">`;
-  return `<label class="f"><span class="fl">${esc(fd.label)}${req}</span>${input}${fd.hint ? `<span class="hint">${esc(fd.hint)}</span>` : ''}</label>`;
+  return `<label class="f${fd.kind === 'textarea' ? ' wide' : ''}" id="fw_${esc(fd.k)}"><span class="fl">${esc(fd.label)}${req}</span>${input}${fd.hint ? `<span class="hint">${esc(fd.hint)}</span>` : ''}</label>`;
 }
 
 const stepBar = n => `<ol class="stepbar">${['種類', '内容', '確かめて出す'].map((l, i) => `<li class="${i + 1 < n ? 'done' : i + 1 === n ? 'on' : ''}"><i></i><span>${l}</span></li>`).join('')}</ol>`;
@@ -1071,6 +1081,9 @@ VIEWS.new = function () {
   if (ed) (ed.details || []).forEach(d => vals[d.k] = d.value);
   const pf = !ed && S.prefill && S.prefill.type === t.id ? S.prefill : null;
   if (pf) Object.assign(vals, pf.vals);
+  (t.fields || []).filter(fd => fd.kind === 'dept' && !vals[fd.k]).forEach(fd => vals[fd.k] = P(S.me.id).dept);
+  // 設置場所は、一覧に自分の部署があればそれを最初に選んでおく
+  (t.fields || []).filter(fd => fd.k === 'place' && !vals[fd.k] && (fd.options || []).includes(P(S.me.id).dept)).forEach(fd => vals[fd.k] = P(S.me.id).dept);
   return `
   ${pageHead(ed ? '直して出し直す' : esc(t.name), ed ? '直した内容で出し直すと、最初の段から回り直します。' : '入れ終わったら「確かめる画面へ進む」を押してください。まだ出されません。')}
   ${stepBar(2)}
@@ -1206,6 +1219,9 @@ async function openFile(f) {
   if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
 }
 
+// 区分しだいで出る項目（show: {k, in}）。見えていない項目は、出さない・必須にもしない。
+const fieldOn = fd => !fd.show || (fd.show.in || []).includes(($(`#fd_${fd.show.k}`)?.value || '').trim());
+const kubunOf = r => dval(r, 'kubun');
 function formState() {
   const ed = S.edit ? R(S.edit) : null;
   const t = T(ed ? ed.type_id : +$('#nfType').value);
@@ -1214,7 +1230,7 @@ function formState() {
   let owner = S.me.id, filer = S.me.id;
   if (ed) { owner = ed.owner_id; filer = ed.filer_id; }
   else if (px && t.allow_proxy && px.value) owner = px.value;
-  const details = (t.fields || []).map(fd => ({ k: fd.k, label: fd.label, value: ($(`#fd_${fd.k}`)?.value || '').trim() })).filter(d => d.value);
+  const details = (t.fields || []).filter(fieldOn).map(fd => ({ k: fd.k, label: fd.label, value: ($(`#fd_${fd.k}`)?.value || '').trim() })).filter(d => d.value);
   if (t.report && !ed && $('#nfSum')?.checked && S.repNums) details.push({ k: 'summary', label: '数字のまとめ', value: JSON.stringify(S.repNums) });
   if (S.receipt && S.receipt.read && t.name === '経費の精算' && !ed) details.push({ k: 'ai', label: '領収書の読み取り', value: S.receipt.sample ? '見本の読み取り（AIは未接続）・本人が確かめた' : 'AIが読み取り・本人が確かめた' });
   return { ed, t, amount: Number.isFinite(amount) ? amount : null, owner, filer, details };
@@ -1235,6 +1251,11 @@ function autoTitle(t, details) {
 function updateForm(first) {
   const { ed, t, amount, owner, filer, details } = formState();
   $('#nfDesc').textContent = t.description;
+  // 代わりに申請する相手を変えたら、購入部署もその人の部署に合わせる（自分で選び直していなければ）
+  (t.fields || []).filter(fd => fd.kind === 'dept').forEach(fd => { const el = $(`#fd_${fd.k}`);
+    if (el && S.deptOwner && S.deptOwner !== owner && el.value === P(S.deptOwner).dept) el.value = P(owner).dept; });
+  S.deptOwner = owner;
+  (t.fields || []).forEach(fd => { const w = $(`#fw_${fd.k}`); if (w && fd.show) w.hidden = !fieldOn(fd); });
   $('#nfAmountWrap').hidden = !t.use_amount;
   $('#nfBodyLabel').textContent = t.body_label || '内容';
   const pw = $('#nfProxyWrap'); if (pw) pw.hidden = !t.allow_proxy;
@@ -1270,12 +1291,14 @@ function updateForm(first) {
   const bb = $('#nfBudget');
   if (bb) {
     const isM = t.grp === 'お金・購入' && t.use_amount && S.extraReady;
-    const bs = isM ? budgetStat(P(owner).dept_id, ed ? ed.id : null) : null;
+    const bd = dval({ details }, 'buydept'), bdId = (S.depts.find(x => x.name === bd) || {}).id || P(owner).dept_id;
+    const bs = isM ? budgetStat(bdId, ed ? ed.id : null) : null;
     bb.hidden = !bs;
     if (bs) {
       const a = amount || 0;
-      bb.innerHTML = bs.none ? `<span class="fl">${esc(P(owner).dept)}の予算</span><div class="infobox">${icon('yen')}<div><b>${fyLabel()}の予算は決まっていません</b><span class="sub">総務の「部署の予算」で入れられます。</span></div></div>`
-        : `<span class="fl">${esc(P(owner).dept)}の予算（${fyLabel()}）</span><div class="infobox ${a && a > bs.after ? 'bad' : ''}">${icon('yen')}<div><b>残り ${yen(bs.left)}</b>
+      const bdName = deptById(bdId)?.name || '';
+      bb.innerHTML = bs.none ? `<span class="fl">${esc(bdName)}の予算</span><div class="infobox">${icon('yen')}<div><b>${fyLabel()}の予算は決まっていません</b><span class="sub">総務の「部署の予算」で入れられます。</span></div></div>`
+        : `<span class="fl">${esc(bdName)}の予算（${fyLabel()}）</span><div class="infobox ${a && a > bs.after ? 'bad' : ''}">${icon('yen')}<div><b>残り ${yen(bs.left)}</b>
           <span class="sub">予算 ${yen(bs.amount)}・決裁済み ${yen(bs.used)}${bs.wait ? `・申請中 ${yen(bs.wait)}` : ''}</span>${bar(bs.used, bs.wait + a, bs.amount)}
           ${a ? `<span class="nx">この申請 ${yen(a)} を入れると、残り <b class="${bs.after - a < 0 ? 'neg' : ''}">${yen(bs.after - a)}</b>（申請中の分も引いた額）${bs.after - a < 0 ? '<br>予算を超えます。超える理由を内容に書いてください（出すことはできます）' : ''}</span>` : ''}</div></div>`;
     }
@@ -1301,8 +1324,10 @@ async function afterSubmitFiles(rid) {
 }
 function validateForm() {
   const { t, details } = formState();
-  const miss = (t.fields || []).filter(fd => fd.required && !details.find(d => d.k === fd.k));
+  const miss = (t.fields || []).filter(fd => fd.required && fieldOn(fd) && !details.find(d => d.k === fd.k));
   if (miss.length) { toast(`「${miss[0].label}」を入れてください`); $(`#fd_${miss[0].k}`)?.focus(); return false; }
+  const ed0 = S.edit ? R(S.edit) : null;
+  if (dval({ details }, 'quote') === '添付した' && !S.pick.length && !(ed0 && filesOf(ed0.id).length)) { toast('見積書を「添付書類」で付けてください（まだないときは「施設課・業者に見積りを頼む」を選びます）'); return false; }
   if (!$('#nfTitle').value.trim()) { toast('件名を入れてください'); $('#nfTitle').focus(); return false; }
   if (t.report && $('#nfDue') && !$('#nfDue').value) { toast('理事会の日を入れてください'); $('#nfDue').focus(); return false; }
   const { ed, owner } = formState();
@@ -1406,13 +1431,13 @@ function detail(r) {
   const details = r.details || [];
   const kv = [
     ['申請番号', `<span class="num">${no(r)}</span>`],
-    ['種類', esc(r.type_name)],
+    ['種類', esc(r.type_name) + (kubunOf(r) ? `（${esc(kubunOf(r))}）` : '')],
     ['申請者', `${esc(owner.name)}（${esc(owner.dept)}）${r.filer_id !== r.owner_id ? `<span class="sub">${esc(filer.name)}（${esc(filer.dept)}）が代わりに申請</span>` : ''}`],
     ['申請日', `<span class="num">${fmtAt(r.created_at)}</span>`],
     ['決裁日', decidedAt(r) ? `<span class="num">${fmtAt(decidedAt(r))}</span>` : '<span class="muted">—（まだ決裁されていません）</span>'],
     ...(r.due_date ? [['決裁の期限', `<span class="num">${md(r.due_date)}</span>${dueTag(r) ? ' ' + dueTag(r) : ''}`]] : []),
     ...(r.amount != null && t?.use_amount ? [['金額', `<b class="num">${yen(r.amount)}</b>`]] : []),
-    ...details.filter(d => d.k !== 'summary').map(d => [esc(d.label), esc(/^\d{4}-\d{2}-\d{2}$/.test(d.value) ? md(d.value) : d.value)]),
+    ...details.filter(d => d.k !== 'summary' && d.k !== 'kubun').map(d => [esc(d.label), esc(/^\d{4}-\d{2}-\d{2}$/.test(d.value) ? md(d.value) : d.value)]),
     ...(r.body ? [[esc(t?.body_label || '内容'), `<span class="pre">${esc(r.body)}</span>`]] : []),
   ];
   if (t?.report) { const i = kv.findIndex(x => x[0] === '決裁日'); if (i >= 0) kv.splice(i, 1); const j = kv.findIndex(x => x[0] === '決裁の期限'); if (j >= 0) kv[j][0] = '理事会の日'; }
@@ -1476,8 +1501,8 @@ function detail(r) {
 // 申請の画面の「予算」（お金・購入のとき）。決裁する人が、部署の予算の残りを見て判断できるように。
 function budgetCard(r) {
   if (!S.extraReady || !isMoney(r) || !r.dept_id) return '';
-  const bs = budgetStat(r.dept_id, r.id);
-  const dn = deptById(r.dept_id)?.name || '';
+  const bs = budgetStat(buyDeptId(r), r.id);
+  const dn = deptById(buyDeptId(r))?.name || '';
   if (bs.none) return `<section class="panel budget"><h2>予算</h2><p class="sub" style="margin:6px 0 0">${esc(dn)}の${fyLabel()}の予算は、まだ決まっていません。</p></section>`;
   const a = num(r.amount);
   const counted = r.status === 'ok' || r.status === 'wait';
@@ -1507,10 +1532,10 @@ function printDoc(r) {
   const cw = n => `--cw:${Math.min(24, Math.floor(178 / Math.max(1, n)))}mm`;
   const report = !!t?.report;
   const kv = [
-    ['件名', `<b>${esc(r.title)}</b>`], ['種類', esc(r.type_name)],
+    ['件名', `<b>${esc(r.title)}</b>`], ['種類', esc(r.type_name) + (kubunOf(r) ? `（区分：<b>${esc(kubunOf(r))}</b>）` : '')],
     ['申請者', `${esc(owner.name)}（${esc(owner.dept)}・${esc(titleOf(owner))}）${r.filer_id !== r.owner_id ? `　${esc(P(r.filer_id).name)}が代わりに申請` : ''}`],
     ...(r.amount != null && t?.use_amount ? [['金額', `<b>${yen(r.amount)}</b>`]] : []),
-    ...(r.details || []).filter(d => d.k !== 'summary').map(d => [esc(d.label), esc(/^\d{4}-\d{2}-\d{2}$/.test(d.value) ? md(d.value) : d.value)]),
+    ...(r.details || []).filter(d => d.k !== 'summary' && d.k !== 'kubun').map(d => [esc(d.label), esc(/^\d{4}-\d{2}-\d{2}$/.test(d.value) ? md(d.value) : d.value)]),
     ...(r.due_date ? [[report ? '理事会の日' : '決裁の期限', md(r.due_date)]] : []),
     [esc(t?.body_label || '内容'), `<span class="pre">${esc(r.body || '')}</span>`],
     ...(circ.some(c => c.comment) ? [['見た人のひとこと', circ.filter(c => c.comment).map(c => `${esc(P(c.staff_id).name)}：「${esc(c.comment)}」`).join('<br>')]] : []),
@@ -1929,7 +1954,7 @@ VIEWS.buy = function () {
   return `${pageHead('購入の進み', '決裁された物品購入の、発注・納品・請求書・支払いの進み具合です。行を押すと申請の画面で次の手続きができます。')}
   <section class="panel flush">${tabs([['open', '進行中', all.filter(([b]) => !b.paid_on).length], ['paid', '支払い済み', all.filter(([b]) => b.paid_on).length], ['all', 'すべて', all.length]], f, 'data-buyf')}
   ${list.length ? `<div class="dtable"><table class="plain buyt"><thead><tr><th>申請</th><th class="r">決裁の金額</th><th>発注</th><th>納品</th><th>請求書</th><th>支払い</th><th>つぎ</th></tr></thead><tbody>
-  ${list.map(([b, r]) => { const nx = buyNext(b); return `<tr class="click" data-open="${r.id}"><td><span class="tlink">${esc(r.title)}</span><span class="sub">${no(r)}・${esc(P(r.owner_id).dept)}</span></td>
+  ${list.map(([b, r]) => { const nx = buyNext(b); return `<tr class="click" data-open="${r.id}"><td><span class="tlink">${esc(r.title)}</span><span class="sub">${no(r)}・${esc(P(r.owner_id).dept)}${kubunOf(r) ? `・${esc(kubunOf(r))}` : ''}</span></td>
     <td class="r num">${yen(r.amount)}</td><td>${cell(b, 'ordered_on')}</td><td>${cell(b, 'delivered_on')}</td><td>${b.invoiced_on ? `<span class="num">${md(b.invoiced_on)}・${yen(b.invoice_amount)}</span>` : '<span class="muted">まだ</span>'}</td><td>${cell(b, 'paid_on')}</td>
     <td>${nx ? `<span class="lbl wait">${nx[1]}</span><span class="sub">${buyWho[nx[0]]}</span>` : '<span class="lbl ok">終わり</span>'}</td></tr>`; }).join('')}
   </tbody></table></div>` : emptyArt('当てはまる購入はありません')}</section>`;
@@ -2505,7 +2530,7 @@ document.addEventListener('submit', e => {
   if (e.target.id === 'nf') submitForm();
   if (e.target.id === 'sf') {
     const q = Q();
-    Object.assign(q, { q: $('#sfQ').value.trim(), type: $('#sfType').value, min: $('#sfMin').value.trim(), max: $('#sfMax').value.trim(), from: $('#sfFrom').value, to: $('#sfTo').value });
+    Object.assign(q, { q: $('#sfQ').value.trim(), type: $('#sfType').value, kubun: $('#sfKubun')?.value || '', min: $('#sfMin').value.trim(), max: $('#sfMax').value.trim(), from: $('#sfFrom').value, to: $('#sfTo').value });
     render(); return;
   }
   if (e.target.id === 'awf') {
