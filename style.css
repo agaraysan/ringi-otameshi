@@ -1656,8 +1656,37 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,select:focus
 .pnow.in{border-color:var(--ok-mark);background:var(--ok-bg);color:var(--ok)}
 .pnow.in svg{color:var(--ok-mark)}
 .pnow.none{border-style:dashed;color:var(--fg3)}
+.pnow.need{border-style:solid;border-color:var(--wait-line);background:var(--wait-bg);color:var(--wait);font-weight:700}
+.pnow.need svg{color:var(--wait)}
 .pnow .st{display:none}
 .pnow:hover{border-color:var(--key)}
 .pnow:focus-visible{outline:2px solid var(--key);outline-offset:2px}
 .mobonly{display:none}
 @media (max-width:760px){.mobonly{display:block}.pnow{height:28px;padding:0 8px;font-size:12px}.pnow .lg{display:none}.pnow .st{display:inline}}
+
+/* もうちょい使いやすく（12/1）：やることの行を短く、その場で済ませるボタン、メニューの期日は1行にたたむ */
+.todol{gap:4px}
+.todol li{display:flex;align-items:center;gap:8px}
+.todol li .todoi{flex:1;min-width:0}
+.todoi{padding:8px 12px;gap:12px}
+.todoi .si{width:32px;height:32px;border-radius:10px}
+.todoi .si .ic{width:18px;height:18px}
+.todoi .tx{flex-direction:row;align-items:baseline;gap:12px;line-height:1.4}
+.todoi .tx b{flex:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.todoi .tx .sub{flex:1;min-width:0;white-space:nowrap;display:block;-webkit-line-clamp:unset}
+.todol .tq{flex:none;min-width:92px;justify-content:center}
+.ndue{padding-bottom:6px}
+#nav button.nduehd{min-height:44px;gap:8px;padding:0 10px;font-size:14px !important;background:var(--wait-bg);border:1px solid var(--wait-line);color:var(--wait);font-weight:700;font-size:15px}
+#nav button.nduehd .nl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nav button.nduehd .badge{position:static;background:var(--back);color:#fff;border-radius:999px;min-width:22px;height:22px;padding:0 6px;font-size:12px;display:inline-grid;place-items:center}
+#nav button.nduehd > .ic:last-child{transition:transform .15s}
+.ndue.open #nav button.nduehd > .ic:last-child,#nav .ndue.open button.nduehd > .ic:last-child{transform:rotate(90deg)}
+.ndue .nduel{display:none;padding-top:4px}
+.ndue.open .nduel{display:block}
+@media (max-width:760px){
+  .todoi .tx{flex-direction:column;align-items:stretch;gap:0}
+  .todoi .tx b{max-width:none;white-space:normal}
+  .todoi .tx .sub{white-space:normal}
+  .todol li.hasq{flex-wrap:wrap}
+  .todol li.hasq .tq{margin-left:auto}
+}
