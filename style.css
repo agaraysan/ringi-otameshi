@@ -1868,3 +1868,5 @@ body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
 .wfoot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;color:var(--fg2)}
 .wteam + *{margin-top:0}
 #view > .wteam{margin-bottom:16px}
+
+.zone-today:has(> :only-child){grid-template-columns:minmax(0,1fr)}

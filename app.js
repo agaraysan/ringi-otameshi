@@ -848,7 +848,7 @@ function homeCards(withTiles) {
   const rd = readItems().filter(x => x.kind !== 'お知らせ'), more = [...toReceive().map(x => ({ t: `届いたら「受け取った」：${x.title}`, attr: `data-open="${x.id}"` })), ...rd.map(x => ({ t: x.title, sub: esc(x.kind), attr: x.attr }))];
   if (missApplies()) { const mi = missItems(); if (mi.length) more.unshift({ t: `まだ出していないもの ${mi.length}件`, sub: `${mgrTag(true)}出していない人の一覧`, attr: 'data-nav="todo" data-to="tdMiss"' }); }
   G('read'); if (more.length) cards.push(hcard({ ic: 'eye', cls: 'info', title: 'そのほか', items: more, foot: ['まとめて見る', 'data-nav="todo"'] }));
-  G('today'); const tm = wTeam(); if (tm) cards.push(tm.replace('class="panel wid"', 'class="panel wid hcard"'));
+  // 部署の今日はホームには出さない（12/2 あがさん）。「部署の勤務表」の上に出る。
   G('today'); const mo = withTiles ? '' : wMonth(); if (mo) cards.push(mo.replace('class="panel wid"', 'class="panel wid hcard"'));   // タイルがあるときは、今月の勤務の数字はタイルに
   G('today'); const wk = wWeek(); if (wk) cards.push(wk.replace('class="panel wid"', 'class="panel wid hcard"'));
   if (!withTiles) return `<div class="hcards">${cards.filter(c => !c.startsWith('<!--')).join('')}</div>`;
@@ -1431,6 +1431,7 @@ VIEWS.work = function () {
   ${punchCard(false)}
   ${sm.todo ? guide(`<b>届が出ていないずれが ${sm.todo}件あります（${esc(todoBreak(sm))}）。</b>下の「1日ごとの記録」のボタンから、入力ずみの届を出せます。上長が中身を見て決めます（切り捨てはしません）。`) : ''}
   ${workSums(sm, S.extraReady ? leaveStat(S.me.id) : null, S.planReady ? compStat(S.me.id) : null)}
+  ${MENU_NEW ? wTeam() : ''}
   ${S.planReady ? `<section class="panel flush"><div class="panel-h"><h2>勤務表（上段が予定・下段が実績）</h2><div class="row">${planToggle()}${monthNav(ym)}</div></div>${hgrid([S.me], ym, { noName: true })}</section>` : ''}
   <div class="cards2">${S.extraReady ? leaveCard(leaveStat(S.me.id)) : ''}${otCard(S.me.id)}${watchCard(S.me.id, ym)}${compCard(S.me.id, true)}</div>
   ${S.hrReady ? wishPanel() : ''}
