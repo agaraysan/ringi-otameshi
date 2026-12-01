@@ -1376,3 +1376,50 @@ table.pmt{border-collapse:separate;border-spacing:0;width:max-content;min-width:
 .trip{min-width:0}.trip .tsteps,.trip .hint{overflow-wrap:anywhere}
 .trip .actbar{flex-wrap:wrap}.trip .actbar .btn{white-space:normal;max-width:100%;height:auto;min-height:48px}
 @media (max-width:640px){.trip .actbar .btn{flex:1 1 100%}}
+/* ---- 年末調整（試し） */
+.ngroup.due{color:var(--back)}
+.nmsteps{max-width:720px}
+.nmstart{display:grid;gap:16px}
+.nmstart h2{margin:0}
+.nmbig{display:flex;gap:16px;align-items:flex-start;text-align:left;padding:20px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);font:inherit;color:var(--fg);cursor:pointer}
+.nmbig .ic{width:28px;height:28px;flex:none;color:var(--key)}
+.nmbig b{display:block;font-size:17px;margin-bottom:4px}
+.nmbig small{font-size:14px;color:var(--fg2);line-height:1.6}
+.nmbig.primary{border:2px solid var(--key);background:var(--key-soft)}
+.nmbig:hover{border-color:var(--key)}
+.nmrows{display:grid;gap:12px;margin-top:12px}
+.nmrow{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--gray-50)}
+.nmrh{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.nmrows>.btn{justify-self:start}
+.nmh3{font-size:15px;margin:20px 0 8px}
+.nmform textarea{font:inherit;padding:10px 12px;border:1px solid var(--line-input);border-radius:8px;resize:vertical}
+.nmbar{position:sticky;bottom:0;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;box-shadow:var(--shadow-1);margin:0 0 16px}
+.nmleft{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--fg2)}
+.nmleft .ic{width:18px;height:18px}
+.nmcopied{display:flex;align-items:center;gap:8px;margin:0 0 16px}
+.nmcopied .ic{width:18px;height:18px;color:var(--key)}
+.nmsum{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.nmsg h3{font-size:14px;margin:0 0 6px;color:var(--fg2)}
+.nmsg dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.nmsg dt{color:var(--fg2)}
+.nmsg dd{margin:0;overflow-wrap:anywhere}
+.nmdocs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.nmdocs li{display:flex;gap:8px;align-items:flex-start;line-height:1.5}
+.nmdocs .ic{width:18px;height:18px;flex:none;margin-top:2px;color:var(--key)}
+.nmdgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;padding:0 24px}
+.nmdetail .actbar{padding:0 24px 20px}
+.nmdetail{border-color:var(--key)}
+.nmdiff td,.nmdiff th{font-size:14px}
+.nmdiffp summary,.panel>summary{cursor:pointer;font-weight:700}
+.nmhist{list-style:none;margin:0;padding:0;font-size:14px;display:grid;gap:4px;color:var(--fg2)}
+.nmday{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+.nmbulk{margin:0 24px 12px;border:1px solid var(--blue-200);border-radius:8px}
+.actbar .grow{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line-input);border-radius:8px}
+@media (max-width:1000px){.nmdgrid{grid-template-columns:1fr}}
+@media (max-width:760px){
+  .nmbar{bottom:calc(var(--tab-h, 64px) + 8px)}
+  .nmbar .btn{flex:1}
+  .nmdgrid{padding:0 16px}
+  .nmdetail .actbar{padding:0 16px 16px}
+  .nmbulk{margin:0 16px 12px}
+}

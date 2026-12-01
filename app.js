@@ -235,6 +235,8 @@ async function loadAll() {
     S.draftReady = 'ringi_drafts' in data; S.drafts = data.ringi_drafts || [];
     // 出張の手配を頼む旅行代理店も、今回（12/1）の貼り直しのあとから（それまでは画面の中の見本の宛先）
     S.tripReady = 'travel_agents' in data; S.agents = data.travel_agents || [];
+    // 年末調整（試し）も、今回（12/1）の貼り直しのあとから
+    S.nmReady = 'nm_decl' in data; S.nmP = data.nm_periods || []; S.nmD = data.nm_decl || []; S.nmH = data.nm_hist || [];
     S.permF = data.perm_features || []; S.myPerms = Array.isArray(data.my_perms) ? data.my_perms : null; S.permData = data.perm || null;
   } else {
     const res = [];
@@ -453,6 +455,7 @@ function navHtml() {
     <button type="button" class="tab nmorebtn" data-a="more" aria-expanded="${S.moreOpen}">${icon('more')}<span class="nl">その他</span></button>
   </div>`;
   const sub = `<div class="nsub ${S.moreOpen ? 'open' : ''}">
+    ${nmNav(b, true)}
     ${ap ? b('done', '決裁した履歴', 'hist') : ''}
     ${S.extraReady && (ap || S.me.is_soumu) ? b('away', '留守の代わり', 'swap', todayAway().some(a => a.deputy_id === S.me.id) ? '<span class="badge info" title="代わりをしています">代</span>' : '') : ''}
     ${S.workReady && canTeam() ? b('team', '部署の勤務', 'cal') : ''}
@@ -464,6 +467,7 @@ function navHtml() {
     ${S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()) ? b('buy', '購入の進み', 'cart') : ''}
     ${(() => { const its = [can('all') ? b('all', '全体の一覧', 'all') : '', can('types') || can('reset') ? b('admin', '種類と回る順番', 'admin') : '',
       S.flowReady && can('audit') ? b('audit', '監査の記録', 'shield') : '', S.hrReady && can('cards') ? b('cards', 'カードと打刻の端末', 'card') : '',
+      nmNav(b, false, true),
       S.dormReady && can('dorm') ? b('dorm', '寮の火災保険', 'home', dormAlertN() ? `<span class="badge warn" title="解約・期限">${dormAlertN()}</span>` : '') : '',
       S.tripReady && can('trip') ? b('agents', '旅行代理店', 'plane') : '',
       S.permReady && can('perm') ? b('perm', '使える機能', 'perm', permDraftN() ? `<span class="badge warn" title="まだ確定していない変更">${permDraftN()}</span>` : '') : ''].join('');
@@ -493,7 +497,7 @@ function render() {
 
 // お知らせの行を押したときの行き先（申請・院内のお知らせ）
 const noteAttr = n => n.ringi_id ? `data-open="${n.ringi_id}"` : /^bulletin:\d+$/.test(n.link || '') ? `data-a="goBul" data-b="${n.link.split(':')[1]}"`
-  : /^(hr|contract|license|survey|stress|dorm):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'card'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
+  : /^(hr|contract|license|survey|stress|dorm|nenmatsu):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'card'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
 // ホームに出す「回覧」と「読んでほしいお知らせ」
 // 発注されて、まだ受け取っていない自分の購入（届いたら「受け取った」を押す）
 const toReceive = () => S.flowReady ? S.ringi.filter(r => isMine(r) && r.status === 'ok' && (b => b && b.ordered_on && !b.delivered_on)(buyOf(r.id))) : [];
@@ -653,6 +657,7 @@ VIEWS.howto = function () {
     '<b>青木さん</b>で「カードと打刻の端末」を開き、カードを登録する。<b>この端末を打刻用にする</b>と、カードをかざすだけで打刻できる画面になる（読み取り機がないときは番号を手で入れて試せる）。ログインの画面の<b>「カードで入る」</b>は、カード＋4けたの番号で入る',
     '<b>森事務長</b>で「申請する」の<b>理事への報告</b>を出す（<b>数字のまとめ</b>を付けられる）。<b>近藤理事長</b>（<code>kondo</code>）と<b>岡田経理課長</b>だけに回り、<b>「見た」とひとこと</b>を返す。ほかの人には見えない',
     '申請に書類を付けるとき、<b>マクロ入りのExcel</b>や<b>名前を変えたプログラム</b>ははじかれる。付けた書類は<b>「のぞく」</b>で画面の中で中身を見られる。決裁された稟議の<b>印刷はA4の1枚</b>に収まる',
+    '<b>年末調整（試し）</b>：<b>中村さん</b>でメニューのいちばん上の「年末調整」を開き、<b>去年の内容を写して始める</b>。保険料の金額だけ入れて提出する。<b>渡辺さん</b>は差し戻されている。<b>総務の青木さん</b>で「年末調整の受付」を開き、<b>去年から変わったところ</b>を見ながら原本を受け取り、<b>まとめて確定</b>。給与ソフト用の CSV も書き出せる。まだの人へは<b>催促</b>を1回で送れる',
     '<b>総務の青木さん</b>で「寮の火災保険」を開く。<b>切れそうなもの・切れたもの・解約が要るもの</b>（退寮・退職）が色で分かれる。証券の写しがまだの<b>前田さん</b>の保険を、PDF を付けて登録する。<b>中村さん</b>で入ると、メニューにも出ず見られない。上のカード<b>「未提出」</b>から、出していない人の一覧へ飛べる',
   ];
   return `${pageHead('お試しの進め方', '1時間ほどで、申請から決裁、勤怠、お知らせ・予約・文書までを一通り試せます。人を変えるときは、右上の「ログアウト」から入り直します。')}
@@ -2898,6 +2903,7 @@ function hrNav(b) {
   return `<div class="ngroup">人事・手続き</div>
     ${S.procs.some(p => p.staff_id === S.me.id) || can('hr') ? b('hr', '入職・退職の手続き', 'user', bd(pend, 'やること')) : ''}
     ${S.contracts.some(c => c.staff_id === S.me.id) || can('hr') ? b('contracts', '雇用契約', 'pen', bd(sign, '同意を待っている契約')) : ''}
+    ${nmNav(b, false)}
     ${b('lics', '資格・免許', 'badge', bd(lic, '期限が近い'))}
     ${b('survey', 'アンケート', 'form', bd(sv, 'まだ答えていない'))}
     ${S.stressRuns.length ? b('stress', 'ストレスチェック', 'heart', bd(st, 'まだ受けていない')) : ''}`;
@@ -3485,11 +3491,13 @@ document.addEventListener('click', async e => {
   if (!/^h[A-Z]|^goLink$/.test(a)) return;
   if (a === 'goLink') {
     const [k, id] = (d.link || '').split(':');
-    const v = { hr: 'hr', contract: 'contracts', license: 'lics', survey: 'survey', stress: 'stress', leave: 'work', card: 'work', dorm: 'dorm', wish: 'team' }[k];
+    const nmOther = k === 'nenmatsu' && +id && can('nenmatsu') && (S.nmD || []).some(x => x.id === +id && x.staff_id !== S.me.id);
+    const v = k === 'nenmatsu' ? (nmOther ? 'nmAdmin' : 'nenmatsu') : { hr: 'hr', contract: 'contracts', license: 'lics', survey: 'survey', stress: 'stress', leave: 'work', card: 'work', dorm: 'dorm', wish: 'team' }[k];
     if (!v) return;
     S.notesOpen = false;
     go(v);
     if (k === 'hr') HR.hrOpen = +id; if (k === 'contract') HR.ctOpen = +id; if (k === 'survey') HR.svOpen = +id;
+    if (nmOther) { NM.open = +id; NM.filter = 'all'; }
     if (k === 'dorm') { DM.form = null; DM.hi = +id; } if (k === 'wish') S.teamDept = +id;
     render();
     if (k === 'dorm') setTimeout(() => $(`#dmi${+id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
@@ -3992,5 +4000,379 @@ if (/[?#&]kiosk\b/.test(location.search + location.hash) && kioskKey()) {
 setInterval(() => { const c = $('#pcClock'); if (c) c.textContent = hmOf(Date.now()); }, 15000);
 
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { S.me = null; loginView(); } });
+
+// ---------------------------------------------------------------- 年末調整（試し。採用は未定なので、この区切りを消せば外れる）
+// 職員：入力（去年を写して始められる）→ 提出 → 原本（署名した申告書・保険の証明書）を郵送か手渡し。
+// 総務（「年末調整の受付」を使える人）：一覧 → 原本を受け取った → 確定（まとめてできる）・差し戻し → 給与ソフト用の CSV。
+// マイナンバーは入れない（紙の申告書で出す）。税額の計算はしない（給与ソフトで行う）。
+const NM = { draft: null, key: null, started: false, editing: false, open: null, filter: 'todo', sel: new Set(), retFor: null };
+const NMST = { none: ['line', 'まだ'], draft: ['line', '下書き'], sub: ['wait', '提出・原本待ち'], recv: ['info', '原本受取ずみ'], returned: ['back', '差し戻し'], confirmed: ['ok', '確定'] };
+const NM_DIS = { none: 'なし', general: '一般の障害者', special: '特別障害者' };
+const NM_WID = { none: 'なし', widow: '寡婦', single_parent: 'ひとり親' };
+const NM_LIV = { together: '同居', apart: '別居' };
+const NM_LIFE = { general: '一般', care: '介護医療', pension: '個人年金' };
+const NM_SOC = { national_pension: '国民年金', pension_fund: '国民年金基金', national_health: '国民健康保険', other: 'その他' };
+const nmPeriod = () => (S.nmP || []).slice().sort((a, b) => b.year - a.year)[0] || null;
+const nmOpenNow = p => !!p && p.is_open && p.accept_from <= todayYmd() && todayYmd() <= p.deadline;
+const nmOf = (sid, y) => (S.nmD || []).find(d => d.staff_id === sid && d.year === y);
+const nmLast = (sid, y) => (S.nmD || []).filter(d => d.staff_id === sid && d.year < y && d.status === 'confirmed').sort((a, b) => b.year - a.year)[0];
+// その年の12月31日に在職している人（年の途中で辞める人は、退職のときに精算する）
+const nmTarget = (sid, y) => { const h = (S.hr || []).find(x => x.staff_id === sid); const end = `${y}-12-31`;
+  return !h ? true : (h.hired_on || '2000-01-01') <= end && (!h.left_on || h.left_on >= end); };
+const nmState = d => !d ? 'none' : d.status === 'submitted' ? (d.received_on ? 'recv' : 'sub') : d.status;
+// 職員がいま直せないときの理由（直せるなら空）
+function nmBlock(p, d) {
+  if (!p) return 'この年の年末調整の受付はありません';
+  if (d?.status === 'submitted') return '提出ずみです';
+  if (d?.status === 'confirmed') return '総務が確定したので、もう直せません';
+  if (d?.status === 'returned') return '';
+  if (!p.is_open) return 'この年の受付は止まっています';
+  if (todayYmd() < p.accept_from) return `受付は ${md(p.accept_from)} からです`;
+  if (todayYmd() > p.deadline) return `締め切り（${md(p.deadline)}）を過ぎました。総務に連絡してください`;
+  return '';
+}
+// 職員がやること（メニューの上に出す・数に入れる）：受付中でまだ出していない、差し戻された
+function nmTodo() {
+  if (!S.nmReady) return null;
+  const p = nmPeriod(); if (!p || !nmTarget(S.me.id, p.year)) return null;
+  const d = nmOf(S.me.id, p.year);
+  if (d?.status === 'returned') return { p, d, kind: 'returned' };
+  if (nmOpenNow(p) && (!d || d.status === 'draft')) return { p, d, kind: 'input' };
+  return null;
+}
+const nmAdminN = () => { const p = nmPeriod(); return p && can('nenmatsu') ? (S.nmD || []).filter(d => d.year === p.year && d.status === 'submitted').length : 0; };
+const nmBlank = () => ({ address: '', hh_name: '', hh_rel: '', self_dis: 'none', self_widow: 'none', student: false, spouse: { has: false, living: 'together' },
+  deps: [], life: [], social: [], quake: {}, small: {}, housing: false, prev_job: false, prev_employer: '', note: '' });
+const nmClone = o => JSON.parse(JSON.stringify(o));
+const nmGet = (o, path) => path.split('.').reduce((x, k) => x == null ? undefined : x[k], o);
+const nmSet = (o, path, v) => { const ks = path.split('.'); let x = o; ks.slice(0, -1).forEach((k, i) => { if (x[k] == null) x[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; x = x[k]; }); x[ks[ks.length - 1]] = v; };
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+// 提出の前に足りないところ（データの側でも同じことを確かめる）
+function nmProblems(d) {
+  const p = [], s = d.spouse || {};
+  if (!(d.address || '').trim()) p.push('本人の住所を入れてください');
+  if (!(d.hh_name || '').trim() || !(d.hh_rel || '').trim()) p.push('世帯主の氏名と続柄を入れてください（あなたが世帯主なら、続柄は「本人」）');
+  if (s.has) {
+    if (!s.name || !s.kana || !s.birth) p.push('配偶者の氏名・ふりがな・生年月日を入れてください');
+    if (!isNum(s.income)) p.push('配偶者の所得の見積額を入れてください（ないときは 0）');
+  }
+  (d.deps || []).forEach((x, i) => {
+    if (!x.name || !x.kana || !x.rel || !x.birth) p.push(`扶養する親族 ${i + 1}人目：氏名・ふりがな・続柄・生年月日を入れてください`);
+    if (!isNum(x.income)) p.push(`扶養する親族 ${i + 1}人目：所得の見積額を入れてください（ないときは 0）`);
+  });
+  (d.life || []).forEach((x, i) => { if (!x.company || !isNum(x.premium)) p.push(`生命保険 ${i + 1}件目：会社名と年間の保険料を入れてください`); });
+  (d.social || []).forEach((x, i) => { if (!isNum(x.amount)) p.push(`社会保険料 ${i + 1}件目：今年払った金額を入れてください`); });
+  if (((d.quake || {}).premium > 0 || (d.quake || {}).old > 0) && !(d.quake || {}).company) p.push('地震保険の会社名を入れてください');
+  if (d.prev_job && !(d.prev_employer || '').trim()) p.push('前の勤め先の名前を入れてください');
+  return p;
+}
+// 入力の中身から、原本で出してもらう書類（総務の照合にも使う）
+function nmDocs(d) {
+  const out = ['扶養控除等（異動）申告書（署名したもの。マイナンバーはこちらに書きます）'];
+  if (d.spouse?.has) out.push('配偶者控除等申告書（署名したもの）');
+  if ((d.life || []).length) out.push(`生命保険料控除証明書（${d.life.length}件）`);
+  if ((d.quake || {}).premium || (d.quake || {}).old) out.push('地震保険料控除証明書');
+  if ((d.social || []).length) out.push(`社会保険料（国民年金など）の控除証明書（${d.social.length}件）`);
+  if ((d.small || {}).sb || (d.small || {}).ideco || (d.small || {}).dis) out.push('小規模企業共済等掛金の払込証明書');
+  if (d.housing) out.push('住宅借入金等特別控除申告書と、金融機関の年末残高証明書');
+  if (d.prev_job) out.push('前の勤め先の源泉徴収票');
+  if (d.student) out.push('勤労学生の証明書（学校が出すもの）');
+  return out;
+}
+// 中身を「見出し：値」の並びにする（見せる・去年と比べる）
+function nmLines(d) {
+  const L = [], add = (g, k, v) => L.push([g, k, v == null || v === '' ? '—' : String(v)]);
+  const y = v => isNum(v) ? yen(v) : '';
+  add('本人', '住所', d.address); add('本人', '世帯主', d.hh_name ? `${d.hh_name}（${d.hh_rel || '続柄なし'}）` : '');
+  add('本人', '障害者', NM_DIS[d.self_dis] || 'なし'); add('本人', '寡婦・ひとり親', NM_WID[d.self_widow] || 'なし'); add('本人', '勤労学生', d.student ? 'あてはまる' : 'なし');
+  const s = d.spouse || {};
+  add('配偶者', '配偶者', s.has ? `${s.name || ''}（${s.kana || ''}）` : 'いない');
+  if (s.has) { add('配偶者', '生年月日', s.birth); add('配偶者', '所得の見積額', y(s.income)); add('配偶者', '同居・別居', NM_LIV[s.living]); }
+  add('扶養する親族', '人数', `${(d.deps || []).length}人`);
+  (d.deps || []).forEach((x, i) => add('扶養する親族', `${i + 1}人目`, `${x.name || ''}（${x.kana || ''}）・${x.rel || ''}・${x.birth || ''}生・所得 ${y(x.income) || '—'}・${NM_LIV[x.living] || ''}${x.dis && x.dis !== 'none' ? '・' + NM_DIS[x.dis] : ''}`));
+  (d.life || []).forEach((x, i) => add('生命保険', `${i + 1}件目`, `${x.company || ''}・${NM_LIFE[x.kind] || ''}・${x.sys === 'old' ? '旧' : '新'}・${y(x.premium) || '金額なし'}`));
+  if (!(d.life || []).length) add('生命保険', '生命保険', 'なし');
+  const q = d.quake || {};
+  add('地震保険', '地震保険', q.company || q.premium || q.old ? `${q.company || ''}・${y(q.premium) || '0円'}${q.old ? `・旧長期 ${y(q.old)}` : ''}` : 'なし');
+  (d.social || []).forEach((x, i) => add('社会保険料', `${i + 1}件目`, `${NM_SOC[x.kind] || ''}・${x.payee || ''}の分・${y(x.amount) || '金額なし'}`));
+  if (!(d.social || []).length) add('社会保険料', '自分で払った社会保険料', 'なし');
+  const m = d.small || {};
+  add('共済・iDeCo', '小規模企業共済・iDeCoなど', m.sb || m.ideco || m.dis ? [m.sb ? `小規模企業共済 ${y(m.sb)}` : '', m.ideco ? `iDeCo ${y(m.ideco)}` : '', m.dis ? `心身障害者扶養共済 ${y(m.dis)}` : ''].filter(Boolean).join('・') : 'なし');
+  add('その他', '住宅ローン控除', d.housing ? '受ける（2年目以降）' : 'なし');
+  add('その他', '前の勤め先', d.prev_job ? d.prev_employer || '（名前なし）' : 'なし');
+  if (d.note) add('その他', '総務への連絡', d.note);
+  return L;
+}
+// 去年から変わったところ（総務の照合を早くする・本人の見直しにも）
+function nmDiff(prev, cur) {
+  if (!prev) return null;
+  const a = new Map(nmLines(prev).map(([g, k, v]) => [`${g}|${k}`, v]));
+  const b = nmLines(cur);
+  const out = b.filter(([g, k, v]) => a.get(`${g}|${k}`) !== v).map(([g, k, v]) => ({ g, k, from: a.get(`${g}|${k}`) ?? '—', to: v }));
+  const bk = new Set(b.map(([g, k]) => `${g}|${k}`));
+  a.forEach((v, key) => { if (!bk.has(key)) { const [g, k] = key.split('|'); out.push({ g, k, from: v, to: '（なくなった）' }); } });
+  return out;
+}
+const nmSummary = d => { const L = nmLines(d); const gs = [...new Set(L.map(x => x[0]))];
+  return `<div class="nmsum">${gs.map(g => `<div class="nmsg"><h3>${esc(g)}</h3><dl>${L.filter(x => x[0] === g).map(([, k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`).join('')}</div>`; };
+const nmDiffHtml = (diff, lastYear) => !diff ? '<p class="hint">去年の提出がないので、比べられません。</p>'
+  : !diff.length ? `<p class="hint">${lastYear}年と同じです（金額も含めて）。</p>`
+  : `<table class="dtable nmdiff"><thead><tr><th>ところ</th><th>${lastYear}年</th><th>今年</th></tr></thead><tbody>${diff.map(x => `<tr><td>${esc(x.g)}・${esc(x.k)}</td><td class="muted">${esc(x.from)}</td><td><b>${esc(x.to)}</b></td></tr>`).join('')}</tbody></table>`;
+const nmSteps = st => { const n = { none: 1, draft: 1, returned: 1, sub: 3, recv: 4, confirmed: 5 }[st] || 1;
+  return `<ol class="stepbar nmsteps">${['入力', '提出', '原本を出す', '総務が確定'].map((l, i) => `<li class="${i + 1 < n ? 'done' : i + 1 === n ? 'on' : ''}"><i></i><span>${l}</span></li>`).join('')}</ol>`; };
+
+// ---- 入力の部品（data-nk に中身の場所を書く。打つたびに NM.draft へ入る）
+const nmIn = (k, label, o = {}) => { const v = nmGet(NM.draft, k);
+  return `<label class="f ${o.wide ? 'wide' : ''}"><span class="fl">${label}${o.opt ? `<span class="opt">${o.opt}</span>` : ''}</span><input data-nk="${k}" ${o.num ? 'data-num="1" inputmode="numeric"' : ''} ${o.date ? 'type="date"' : ''} value="${esc(o.num ? (isNum(v) ? String(v) : '') : v ?? '')}" placeholder="${o.ph || ''}"></label>`; };
+const nmSel = (k, label, opts) => { const v = nmGet(NM.draft, k);
+  return `<label class="f"><span class="fl">${label}</span><select data-nk="${k}">${Object.entries(opts).map(([a, b]) => `<option value="${a}" ${v === a ? 'selected' : ''}>${b}</option>`).join('')}</select></label>`; };
+const nmChk = (k, label) => `<label class="chk wide"><input type="checkbox" data-nk="${k}" data-re="1" ${nmGet(NM.draft, k) ? 'checked' : ''}><span>${label}</span></label>`;
+function nmForm(d, last) {
+  const D = NM.draft;
+  const rows = (k, title, one, mk) => `<div class="nmrows wide">${(D[k] || []).map((x, i) => `<div class="nmrow"><div class="nmrh"><b>${title} ${i + 1}</b><button class="btn sm text danger" type="button" data-a="hNmDel" data-k="${k}" data-i="${i}">${icon('x')}消す</button></div><div class="form">${mk(i)}</div></div>`).join('')}
+    <button class="btn sm" type="button" data-a="hNmAdd" data-k="${k}">${icon('new')}${one}を足す</button></div>`;
+  const pr = nmProblems(D);
+  return `<form id="nmF" class="nmform" novalidate>
+  <section class="panel"><h2>1. あなたのこと</h2><div class="form">
+    ${nmIn('address', '住所', { wide: true, ph: '架空で（例：〇〇市△△町1-2）' })}
+    ${nmIn('hh_name', '世帯主の氏名')}${nmIn('hh_rel', '世帯主との続柄', { ph: 'あなたが世帯主なら「本人」' })}
+    ${nmSel('self_dis', '障害者', NM_DIS)}${nmSel('self_widow', '寡婦・ひとり親', NM_WID)}
+    ${nmChk('student', '勤労学生にあてはまる')}</div></section>
+  <section class="panel"><h2>2. 配偶者</h2><div class="form">${nmChk('spouse.has', '配偶者がいる')}
+    ${D.spouse?.has ? `${nmIn('spouse.name', '氏名')}${nmIn('spouse.kana', 'ふりがな')}${nmIn('spouse.birth', '生年月日', { date: true })}
+      ${nmIn('spouse.income', 'その年の所得の見積額（円）', { num: true, ph: 'ないときは 0' })}${nmSel('spouse.living', '同居・別居', NM_LIV)}` : ''}</div></section>
+  <section class="panel"><h2>3. 扶養する親族</h2><p class="hint">16歳未満の子も入れてください（住民税で使います）。</p>
+    ${rows('deps', '親族', '親族', i => `${nmIn(`deps.${i}.name`, '氏名')}${nmIn(`deps.${i}.kana`, 'ふりがな')}${nmIn(`deps.${i}.rel`, '続柄', { ph: '例：子・母' })}${nmIn(`deps.${i}.birth`, '生年月日', { date: true })}
+      ${nmIn(`deps.${i}.income`, '所得の見積額（円）', { num: true, ph: 'ないときは 0' })}${nmSel(`deps.${i}.living`, '同居・別居', NM_LIV)}${nmSel(`deps.${i}.dis`, '障害', NM_DIS)}`)}</section>
+  <section class="panel"><h2>4. 生命保険</h2><p class="hint">証明書（はがき）を見て入れてください。「新」「旧」も証明書に書いてあります。</p>
+    ${rows('life', '生命保険', '生命保険', i => `${nmIn(`life.${i}.company`, '会社名')}${nmSel(`life.${i}.kind`, '種類', NM_LIFE)}${nmSel(`life.${i}.sys`, '新旧', { new: '新制度', old: '旧制度' })}${nmIn(`life.${i}.premium`, '年間の保険料（円）', { num: true })}`)}</section>
+  <section class="panel"><h2>5. 地震保険・社会保険料・共済</h2><div class="form">
+    ${nmIn('quake.company', '地震保険の会社名', { opt: 'なければ空' })}${nmIn('quake.premium', '地震保険料（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('quake.old', '旧長期損害保険料（年間・円）', { num: true, opt: 'なければ空' })}</div>
+    <h3 class="nmh3">自分で払った社会保険料（国民年金など。給料から引かれた分は入れない）</h3>
+    ${rows('social', '社会保険料', '社会保険料', i => `${nmSel(`social.${i}.kind`, '種類', NM_SOC)}${nmIn(`social.${i}.payee`, 'だれの分か', { ph: '例：本人・子' })}${nmIn(`social.${i}.amount`, '今年払った金額（円）', { num: true })}`)}
+    <div class="form">${nmIn('small.sb', '小規模企業共済（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('small.ideco', 'iDeCo（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('small.dis', '心身障害者扶養共済（年間・円）', { num: true, opt: 'なければ空' })}</div></section>
+  <section class="panel"><h2>6. その他</h2><div class="form">
+    ${nmChk('housing', '住宅ローン控除を受ける（2年目以降）')}${nmChk('prev_job', '今年、前の勤め先から給料をもらった（年の途中で入った）')}
+    ${D.prev_job ? nmIn('prev_employer', '前の勤め先の名前', { wide: true }) : ''}
+    <label class="f wide"><span class="fl">総務への連絡<span class="opt">なければ空</span></span><textarea data-nk="note" rows="2">${esc(D.note || '')}</textarea></label></div></section>
+  ${last ? `<details class="panel nmdiffp"><summary>去年（${last.year}年）から変わったところを見る</summary>${nmDiffHtml(nmDiff(last.data, D), last.year)}</details>` : ''}
+  <div class="actbar nmbar"><span class="nmleft">${pr.length ? `${icon('warn')}あと ${pr.length}か所` : `${icon('check')}出せます`}</span><span class="sp"></span>
+    <button class="btn" type="button" data-a="hNmSave">${icon('doc')}下書きを保存</button>
+    <button class="btn primary" type="button" data-a="hNmSubmit">${icon('send')}${d?.status === 'returned' ? '直して出し直す' : '提出する'}</button></div>
+  <div id="nmProb">${NM.showProb && pr.length ? `<section class="alert back"><span class="ai">${icon('warn')}</span><div class="ax"><b>まだ足りないところがあります</b><ul>${pr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></section>` : ''}</div>
+  </form>`;
+}
+
+VIEWS.nenmatsu = function () {
+  if (!S.nmReady) return VIEWS.home();
+  const p = nmPeriod();
+  if (!p) return `${pageHead('年末調整', '')}<section class="panel">${emptyArt('いま年末調整の受付はありません')}</section>`;
+  const y = p.year, d = nmOf(S.me.id, y), last = nmLast(S.me.id, y), why = nmBlock(p, d), st = nmState(d);
+  const key = `${y}:${d ? d.id + ':' + d.updated_at : 'new'}`;
+  if (NM.key !== key) { NM.key = key; NM.draft = d ? nmClone(d.data) : null; NM.showProb = false; }
+  const head = pageHead(`年末調整（${y}年分）`, `受付は ${md(p.accept_from)}〜${md(p.deadline)}（締め切り）。<b>マイナンバーはここには入れません</b>（紙の申告書に書いて出します）。税金の計算は給与のソフトで行います。`);
+  const past = (S.nmD || []).filter(x => x.staff_id === S.me.id && x.year < y).sort((a, b) => b.year - a.year);
+  const pastP = past.length ? `<details class="panel"><summary>前の年の提出（${past.map(x => x.year + '年').join('・')}）</summary>${past.map(x => `<h3 class="nmh3">${x.year}年分 <span class="lbl ${NMST[nmState(x)][0]} sm">${NMST[nmState(x)][1]}</span></h3>${nmSummary(x.data)}`).join('')}</details>` : '';
+  const note = p.note ? `<section class="alert info"><span class="ai">${icon('info')}</span><div class="ax"><b>総務から</b><p>${esc(p.note)}</p></div></section>` : '';
+  if (!nmTarget(S.me.id, y)) return `${head}<section class="panel"><p>あなたは ${y}年の年末調整の対象ではありません（年の途中で退職する人は、退職のときに精算します）。</p></section>${pastP}`;
+  // 出したあと（見るだけ）
+  if (d && ['submitted', 'confirmed'].includes(d.status)) {
+    const docs = nmDocs(d.data);
+    return `${head}${nmSteps(st)}${note}
+    <section class="alert info"><span class="ai">${icon(d.status === 'confirmed' ? 'check' : 'send')}</span><div class="ax">
+      <b>${d.status === 'confirmed' ? `総務が確定しました（${fmtDay(d.confirmed_at)}）` : d.received_on ? `総務が原本を受け取りました（${md(d.received_on)}）。確定を待っています` : `提出しました（${fmtDay(d.submitted_at)}）。下の書類の原本を、総務に出してください`}</b>
+      ${d.status === 'submitted' && !d.received_on ? '<p>直したいときは「提出を取り下げる」で下書きに戻せます（総務が原本を受け取る前だけ）。</p>' : ''}</div>
+      ${d.status === 'submitted' && !d.received_on ? `<button class="btn" type="button" data-a="hNmUnsubmit" data-y="${y}">${icon('undo')}提出を取り下げる</button>` : ''}</section>
+    <section class="panel"><h2>原本で出すもの（${docs.length}つ）</h2><ul class="nmdocs">${docs.map(x => `<li>${icon(d.received_on ? 'check' : 'file')}${esc(x)}</li>`).join('')}</ul>
+      <p class="hint">入力の中身から自動で選んでいます。郵送か、総務課の窓口へ。</p></section>
+    <section class="panel"><h2>出した中身</h2>${nmSummary(d.data)}</section>${pastP}`;
+  }
+  const ret = d?.status === 'returned' ? `<section class="alert back"><span class="ai">${icon('back')}</span><div class="ax"><b>総務から差し戻されました（${fmtDay(d.returned_at)}）</b><p>理由：${esc(d.return_reason || '')}</p><p>直して「直して出し直す」を押してください（締め切りのあとでも直せます）。</p></div></section>` : '';
+  if (why) return `${head}${nmSteps(st)}${note}<section class="panel"><p>${esc(why)}</p></section>${pastP}`;
+  // まだ何もない：去年を写して始める（いちばん早い）・はじめから
+  if (!d && !NM.started) {
+    return `${head}${nmSteps(st)}${note}
+    <section class="panel nmstart"><h2>始め方を選んでください</h2>
+      ${last ? `<button class="nmbig primary" type="button" data-a="hNmCopy" data-y="${y}">${icon('copy')}<span><b>去年（${last.year}年）の内容を写して始める</b><small>家族・保険会社などがそのまま入ります。<b>保険料の金額だけ</b>、今年の証明書を見て入れ直してください。</small></span></button>` : ''}
+      <button class="nmbig" type="button" data-a="hNmBlank">${icon('new')}<span><b>はじめから入れる</b><small>${last ? '家族や保険が大きく変わったとき' : '去年の提出がないので、はじめから入れます'}</small></span></button>
+    </section>${pastP}`;
+  }
+  if (!NM.draft) NM.draft = nmBlank();
+  return `${head}${nmSteps(st)}${note}${ret}
+  ${d?.copied_from ? `<p class="hint nmcopied">${icon('copy')}去年の内容を写してあります。<b>保険料の金額</b>を今年の証明書で入れてください。</p>` : ''}
+  ${nmForm(d, last)}${pastP}`;
+};
+
+// ---- 総務：年末調整の受付
+VIEWS.nmAdmin = function () {
+  if (!S.nmReady || !can('nenmatsu')) return VIEWS.home();
+  const p = nmPeriod();
+  const setP = nmPeriodForm(p);
+  if (!p) return `${pageHead('年末調整の受付', '受付の年と期間を決めると、職員のメニューに「年末調整」が出ます。')}${setP}`;
+  const y = p.year;
+  const people = S.staff.filter(s => nmTarget(s.id, y)).map(s => ({ s, d: nmOf(s.id, y) })).map(x => ({ ...x, st: nmState(x.d) }));
+  const n = k => people.filter(x => k.includes(x.st)).length;
+  const F = { todo: ['none', 'draft', 'returned'], sub: ['sub'], recv: ['recv'], confirmed: ['confirmed'], all: Object.keys(NMST) };
+  const shown = people.filter(x => F[NM.filter].includes(x.st));
+  const notYet = n(['none', 'draft', 'returned']);
+  const row = x => { const d = x.d, last = nmLast(x.s.id, y), diff = d ? nmDiff(last?.data, d.data) : null;
+    return `<tr class="${NM.open === d?.id && d ? 'hi' : ''}">
+    <td class="c-ck">${['sub', 'recv'].includes(x.st) ? `<input type="checkbox" class="nmck" data-id="${d.id}" ${NM.sel.has(d.id) ? 'checked' : ''} aria-label="${esc(x.s.name)}さんを選ぶ">` : ''}</td>
+    <td><b>${esc(x.s.name)}</b><span class="sub">${esc(x.s.dept)}</span></td>
+    <td><span class="lbl ${NMST[x.st][0]} sm">${NMST[x.st][1]}</span></td>
+    <td class="num">${d?.submitted_at ? fmtDay(d.submitted_at) : '<span class="muted">—</span>'}</td>
+    <td class="num">${d?.received_on ? md(d.received_on) : '<span class="muted">—</span>'}</td>
+    <td>${!d || ['none', 'draft'].includes(x.st) ? '<span class="muted">—</span>' : diff == null ? '<span class="muted">去年なし</span>' : diff.length ? `<span class="lbl wait sm">${diff.length}か所</span>` : '<span class="lbl line sm">同じ</span>'}</td>
+    <td>${d && !['none', 'draft'].includes(x.st) ? `<button class="btn sm" type="button" data-a="hNmOpen" data-id="${d.id}">開く</button>` : ''}</td></tr>`; };
+  const selN = [...NM.sel].filter(id => people.some(x => x.d?.id === id && ['sub', 'recv'].includes(x.st))).length;
+  return `${pageHead(`年末調整の受付（${y}年分）`, `受付 ${md(p.accept_from)}〜${md(p.deadline)}${p.is_open ? '' : '（止めています）'}。原本を受け取ったら印を付けて確定します。税額は給与のソフトで計算します。`,
+    `<button class="btn" type="button" data-a="hNmRemind" ${notYet ? '' : 'disabled'}>${icon('bell')}まだの${notYet}人に催促</button><button class="btn" type="button" data-a="hNmCsv" data-scope="confirmed">${icon('down')}給与ソフト用（確定分）</button>`)}
+  ${summary([['clock', 'wait', 'まだ出していない', notYet, 'data-a="hNmFilter" data-f="todo"', '人'], ['send', 'turn', '提出・原本待ち', n(['sub']), 'data-a="hNmFilter" data-f="sub"', '人'],
+    ['file', 'ok', '原本受取ずみ（確定できる）', n(['recv']), 'data-a="hNmFilter" data-f="recv"', '人'], ['check', 'ok', '確定', `${n(['confirmed'])}/${people.length}`, 'data-a="hNmFilter" data-f="confirmed"']])}
+  ${NM.open ? nmDetail(NM.open) : ''}
+  <section class="panel flush" id="nmList"><div class="panel-h"><h2>職員ごと（${shown.length}人）</h2><span class="sp"></span>
+    ${tabs([['todo', 'まだ', notYet], ['sub', '原本待ち', n(['sub'])], ['recv', '確定できる', n(['recv'])], ['confirmed', '確定', n(['confirmed'])], ['all', 'すべて', people.length]], NM.filter, 'data-nmf')}</div>
+    ${selN ? `<div class="bulk nmbulk"><b>${selN}人を選んでいます</b><span class="sp"></span><button class="btn" type="button" data-a="hNmRecvSel">${icon('file')}原本を受け取った（今日）</button><button class="btn primary" type="button" data-a="hNmConfSel">${icon('check')}確定する</button></div>` : ''}
+    ${shown.length ? `<div class="dtable"><table><thead><tr><th class="c-ck">${shown.some(x => ['sub', 'recv'].includes(x.st)) ? `<input type="checkbox" data-a="hNmAll" aria-label="ぜんぶ選ぶ">` : ''}</th><th>職員</th><th>様子</th><th>提出</th><th>原本</th><th>去年から</th><th></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>` : emptyArt('この中にはいません')}
+    <p class="small muted pfoot">「去年から」は、去年の確定分と比べて変わったところの数です。同じなら照合はすぐ済みます。対象はその年の12月31日に在職している人です（年の途中で辞める人は、退職のときに精算）。</p></section>
+  ${setP}`;
+};
+function nmPeriodForm(p) {
+  const y0 = p ? p.year : +todayYmd().slice(0, 4);
+  return `<details class="panel" ${p ? '' : 'open'}><summary>受付の年と期間${p ? `（${p.year}年分・${md(p.accept_from)}〜${md(p.deadline)}）` : ''}</summary>
+  <form id="nmPF" class="form"><label class="f"><span class="fl">年（西暦）</span><input id="npY" inputmode="numeric" value="${y0}"></label>
+    <label class="f"><span class="fl">受付の始まり</span><input id="npF" type="date" value="${p?.accept_from || todayYmd()}"></label>
+    <label class="f"><span class="fl">締め切り</span><input id="npD" type="date" value="${p?.deadline || todayYmd(21)}"></label>
+    <label class="f wide"><span class="fl">職員へのお知らせ<span class="opt">原本の出し先など</span></span><input id="npN" value="${esc(p?.note || '')}"></label>
+    <label class="chk wide"><input type="checkbox" id="npO" ${!p || p.is_open ? 'checked' : ''}><span>受付する（外すと、職員のメニューから消えます。差し戻された人は直せます）</span></label>
+    <div class="actbar inpanel wide"><span class="sp"></span><button class="btn primary" type="submit">${icon('check')}残す</button></div></form>
+  <p class="hint">来年の分は、年を変えて残すと新しく始まります。受付が始まると、対象の全員にお知らせが届きます。締め切りの3日前に、まだの人へもう一度届きます。</p></details>`;
+}
+function nmDetail(id) {
+  const d = (S.nmD || []).find(x => x.id === id); if (!d) return '';
+  const s = P(d.staff_id), last = nmLast(d.staff_id, d.year), docs = nmDocs(d.data), st = nmState(d);
+  const hist = (S.nmH || []).filter(h => h.decl_id === id).slice(-8).reverse();
+  return `<section class="panel nmdetail" id="nmDet"><div class="panel-h"><h2>${esc(s.name)}さん（${esc(s.dept)}）の申告</h2><span class="lbl ${NMST[st][0]} sm">${NMST[st][1]}</span><span class="sp"></span><button class="btn sm text" type="button" data-a="hNmClose">${icon('x')}閉じる</button></div>
+    <div class="nmdgrid"><div>
+      <h3 class="nmh3">原本で受け取るもの（照合のしるし）</h3><ul class="nmdocs">${docs.map((x, i) => `<li><label class="chk"><input type="checkbox" ${d.received_on ? 'checked disabled' : ''} data-nmdoc="${i}"><span>${esc(x)}</span></label></li>`).join('')}</ul>
+      <h3 class="nmh3">去年（${last ? last.year : '—'}年）から変わったところ</h3>${nmDiffHtml(last ? nmDiff(last.data, d.data) : null, last?.year)}
+      ${d.return_reason && st !== 'confirmed' ? `<p class="hint">前の差し戻しの理由：${esc(d.return_reason)}</p>` : ''}
+      <h3 class="nmh3">記録</h3><ul class="nmhist">${hist.map(h => `<li><span class="num">${fmtDay(h.at)}</span> ${esc(P(h.actor_id).name)}：${esc(h.action)}${h.comment ? `「${esc(h.comment)}」` : ''}</li>`).join('')}</ul>
+    </div><div><h3 class="nmh3">中身</h3>${nmSummary(d.data)}</div></div>
+    ${st === 'sub' || st === 'recv' ? `<div class="actbar inpanel">
+      ${NM.retFor === id ? `<input id="nmRet" class="grow" placeholder="差し戻しの理由（本人に届きます）"><button class="btn" type="button" data-a="hNmRetCancel">やめる</button><button class="btn danger" type="button" data-a="hNmRetGo" data-id="${id}">${icon('back')}差し戻す</button>`
+      : `<button class="btn text danger" type="button" data-a="hNmRet" data-id="${id}">${icon('back')}差し戻す</button><span class="sp"></span>
+        ${st === 'sub' ? `<label class="nmday">受け取った日 <input id="nmRecvDay" type="date" value="${todayYmd()}" max="${todayYmd()}"></label><button class="btn primary" type="button" data-a="hNmRecv" data-id="${id}">${icon('file')}原本を受け取った</button>`
+        : `<button class="btn primary" type="button" data-a="hNmConf" data-id="${id}">${icon('check')}確定する</button>`}`}</div>` : ''}</section>`;
+}
+// 給与ソフトへ入れるための CSV（1人1行。扶養する親族は人数分の列を足す。金額は入力のまま）
+function nmCsv(list, y) {
+  const safe = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const sum = (rows, k, f = () => true) => { const xs = rows.filter(f); return xs.length ? xs.reduce((a, x) => a + (x[k] || 0), 0) : ''; };
+  const maxDep = Math.max(0, ...list.map(d => (d.data.deps || []).length));
+  const head = ['年', '職員番号', '氏名', '部署', '状態', '提出日', '原本受取日', '確定日', '本人の住所', '世帯主の氏名', '世帯主との続柄', '本人の障害者の区分', '寡婦・ひとり親', '勤労学生',
+    '配偶者', '配偶者の氏名', '配偶者のふりがな', '配偶者の生年月日', '配偶者の所得の見積額', '配偶者の同居・別居', '扶養する親族の人数',
+    '生命保険 一般・新（合計）', '生命保険 一般・旧（合計）', '生命保険 介護医療（合計）', '生命保険 個人年金・新（合計）', '生命保険 個人年金・旧（合計）', '生命保険の件数',
+    '地震保険料', '旧長期損害保険料', '自分で払った社会保険料（合計）', '小規模企業共済', 'iDeCo', '心身障害者扶養共済', '住宅ローン控除', '前の勤め先の源泉徴収票', '前の勤め先', '総務への連絡'];
+  for (let i = 1; i <= maxDep; i++) head.push(...['氏名', 'ふりがな', '続柄', '生年月日', '所得の見積額', '同居・別居', '障害'].map(h => `親族${i} ${h}`));
+  const lines = list.map(d => { const x = d.data, s = x.spouse || {}, L = x.life || [], st = P(d.staff_id);
+    const row = [d.year, st.staff_no || '', st.name, st.dept, NMST[nmState(d)][1], d.submitted_at ? ymdOf(Date.parse(d.submitted_at)) : '', d.received_on || '', d.confirmed_at ? ymdOf(Date.parse(d.confirmed_at)) : '',
+      x.address, x.hh_name, x.hh_rel, NM_DIS[x.self_dis], NM_WID[x.self_widow], x.student ? 'あり' : '',
+      s.has ? 'あり' : 'なし', s.has ? s.name : '', s.has ? s.kana : '', s.has ? s.birth : '', s.has ? s.income : '', s.has ? NM_LIV[s.living] : '', (x.deps || []).length,
+      sum(L, 'premium', r => r.kind === 'general' && r.sys !== 'old'), sum(L, 'premium', r => r.kind === 'general' && r.sys === 'old'), sum(L, 'premium', r => r.kind === 'care'),
+      sum(L, 'premium', r => r.kind === 'pension' && r.sys !== 'old'), sum(L, 'premium', r => r.kind === 'pension' && r.sys === 'old'), L.length,
+      x.quake?.premium ?? '', x.quake?.old ?? '', sum(x.social || [], 'amount'), x.small?.sb ?? '', x.small?.ideco ?? '', x.small?.dis ?? '',
+      x.housing ? 'あり' : '', x.prev_job ? 'あり' : '', x.prev_employer, (x.note || '').replace(/\r?\n/g, ' ')];
+    (x.deps || []).forEach(p => row.push(p.name, p.kana, p.rel, p.birth, p.income, NM_LIV[p.living], NM_DIS[p.dis]));
+    while (row.length < head.length) row.push('');
+    return row.map(safe).join(','); });
+  const blob = new Blob(['﻿' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `nenmatsu_${y}_${todayYmd().replace(/-/g, '')}.csv`; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast(`${list.length}人分を書き出しました。給与のソフトの取り込みで使えます（文字コードはソフトに合わせて変えます・仮）`);
+}
+// 打つたびに NM.draft へ（チェックで欄が出たり消えたりするものは、描き直す）
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.dataset || !t.dataset.nk || !NM.draft) return;
+  let v = t.type === 'checkbox' ? t.checked : t.value;
+  if (t.dataset.num) { const z = toHalf(String(v)).replace(/[^0-9]/g, ''); v = z === '' ? null : +z; }
+  nmSet(NM.draft, t.dataset.nk, v);
+  if (t.dataset.re) render();
+  else { const pr = nmProblems(NM.draft); const el = $('.nmleft'); if (el) el.innerHTML = pr.length ? `${icon('warn')}あと ${pr.length}か所` : `${icon('check')}出せます`; }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.classList?.contains('nmck')) { const id = +t.dataset.id; t.checked ? NM.sel.add(id) : NM.sel.delete(id); render(); return; }
+  if (t.dataset?.nk && t.tagName === 'SELECT' && NM.draft) nmSet(NM.draft, t.dataset.nk, t.value);
+});
+document.addEventListener('click', async e => {
+  const tb = e.target.closest('[data-nmf]'); if (tb) { NM.filter = tb.dataset.nmf; NM.sel.clear(); render(); return; }
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  const a = t.dataset.a, d = t.dataset;
+  if (!/^hNm/.test(a)) return;
+  const p = nmPeriod();
+  if (a === 'hNmBlank') { NM.started = true; NM.draft = nmBlank(); render(); return; }
+  if (a === 'hNmCopy') { await rpc('nm_copy_last', { p_year: +d.y }, '去年の内容を写しました。保険料の金額を入れてください'); return; }
+  if (a === 'hNmAdd') { const blank = { deps: { living: 'together', dis: 'none' }, life: { kind: 'general', sys: 'new' }, social: { kind: 'national_pension' } }[d.k];
+    (NM.draft[d.k] = NM.draft[d.k] || []).push({ ...blank }); render(); return; }
+  if (a === 'hNmDel') { NM.draft[d.k].splice(+d.i, 1); render(); return; }
+  if (a === 'hNmSave') { await rpc('nm_save', { p_year: p.year, p_data: NM.draft }, '下書きを保存しました'); return; }
+  if (a === 'hNmSubmit') {
+    const pr = nmProblems(NM.draft);
+    if (pr.length) { NM.showProb = true; render(); setTimeout(() => $('#nmProb')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30); return; }
+    const ok = await rpc('nm_save', { p_year: p.year, p_data: NM.draft }); if (!ok) return;
+    if (await rpc('nm_submit', { p_year: p.year }, '提出しました。原本を総務に出してください')) window.scrollTo({ top: 0 });
+    return; }
+  if (a === 'hNmUnsubmit') { await rpc('nm_unsubmit', { p_year: +d.y }, '提出を取り下げました。直したら、もう一度提出してください'); return; }
+  // 総務
+  if (a === 'hNmFilter') { NM.filter = d.f; NM.sel.clear(); render(); $('#nmList')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (a === 'hNmOpen') { NM.open = +d.id; NM.retFor = null; render(); setTimeout(() => $('#nmDet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); return; }
+  if (a === 'hNmClose') { NM.open = null; render(); return; }
+  if (a === 'hNmAll') { const ids = [...document.querySelectorAll('.nmck')].map(x => +x.dataset.id); const all = ids.every(i => NM.sel.has(i)); ids.forEach(i => all ? NM.sel.delete(i) : NM.sel.add(i)); render(); return; }
+  if (a === 'hNmRecv') { await rpc('nm_receive', { p_ids: [+d.id], p_on: $('#nmRecvDay')?.value || todayYmd() }, '原本を受け取ったことにしました。中身を照合したら「確定する」'); return; }
+  if (a === 'hNmConf') { if (await rpc('nm_confirm', { p_ids: [+d.id] }, '確定しました')) { NM.open = null; render(); } return; }
+  if (a === 'hNmRecvSel') { const ids = [...NM.sel].filter(id => nmState((S.nmD || []).find(x => x.id === id)) === 'sub');
+    if (!ids.length) { toast('原本待ちの人を選んでください'); return; }
+    if (await rpc('nm_receive', { p_ids: ids, p_on: todayYmd() }, n => `${n}人の原本を受け取ったことにしました`)) { NM.sel.clear(); render(); } return; }
+  if (a === 'hNmConfSel') { const ids = [...NM.sel].filter(id => nmState((S.nmD || []).find(x => x.id === id)) === 'recv');
+    if (!ids.length) { toast('原本を受け取りずみの人を選んでください（原本待ちの人は確定できません）'); return; }
+    if (await rpc('nm_confirm', { p_ids: ids }, n => `${n}人を確定しました`)) { NM.sel.clear(); render(); } return; }
+  if (a === 'hNmRet') { NM.retFor = +d.id; render(); setTimeout(() => $('#nmRet')?.focus(), 30); return; }
+  if (a === 'hNmRetCancel') { NM.retFor = null; render(); return; }
+  if (a === 'hNmRetGo') { if (await rpc('nm_return', { p_id: +d.id, p_reason: $('#nmRet').value }, '差し戻しました。本人に理由が届きます')) { NM.retFor = null; NM.open = null; render(); } return; }
+  if (a === 'hNmRemind') { await rpc('nm_remind', { p_year: p.year }, n => `${n}人に催促のお知らせを送りました`); return; }
+  if (a === 'hNmCsv') { const list = (S.nmD || []).filter(x => x.year === p.year && x.status === 'confirmed').sort((x, y) => (P(x.staff_id).sort || 0) - (P(y.staff_id).sort || 0));
+    if (!list.length) { toast('確定した人がまだいません'); return; }
+    nmCsv(list, p.year); return; }
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id === 'nmF') { e.preventDefault(); return; }
+  if (e.target.id !== 'nmPF') return;
+  e.preventDefault();
+  await rpc('nm_period_save', { p_year: parseInt(toHalf($('#npY').value), 10) || null, p_from: $('#npF').value || null, p_deadline: $('#npD').value || null, p_note: $('#npN').value, p_open: $('#npO').checked }, '受付の年と期間を残しました');
+});
+
+// メニュー：期日が来ているあいだ（受付中でまだ出していない・差し戻された／総務は提出がたまっている）はいちばん上の「期日が来ているもの」に、
+// 済んだら下（職員は「人事・手続き」、総務は「総務」）に戻す
+function nmNav(b, top, admin = false) {
+  if (!S.nmReady) return '';
+  const p = nmPeriod(); if (!p) return '';
+  const todo = nmTodo(), an = nmAdminN();
+  const mine = !admin && nmTarget(S.me.id, p.year) && (nmOpenNow(p) || (S.nmD || []).some(x => x.staff_id === S.me.id));
+  const urgentMine = !!todo, urgentAdm = can('nenmatsu') && an > 0 && nmOpenNow(p);
+  const bd = (n, t, cls = 'warn') => n ? `<span class="badge ${cls}" title="${t}">${n}</span>` : '';
+  const me = b('nenmatsu', '年末調整', 'form', todo ? bd(todo.kind === 'returned' ? '戻' : `${Math.max(0, daysTo(p.deadline))}日`, todo.kind === 'returned' ? '差し戻されています' : '締め切りまで') : '');
+  const ad = b('nmAdmin', '年末調整の受付', 'form', bd(an, '提出されて、まだ確定していない', 'info'));
+  if (top) { const its = (urgentMine ? me : '') + (urgentAdm ? ad : ''); return its ? `<div class="ngroup due">期日が来ているもの</div>${its}<div class="ngroup">いつものメニュー</div>` : ''; }
+  if (admin) return can('nenmatsu') && !urgentAdm ? ad : '';
+  return mine && !urgentMine ? me : '';
+}
+window.EXTRA_READ = window.EXTRA_READ || [];
+window.EXTRA_DUE = window.EXTRA_DUE || [];
+window.EXTRA_READ.push(() => { const t = nmTodo();
+  return t && t.kind === 'returned' ? [{ ic: 'back', kind: '年末調整', title: `${t.p.year}年分の申告が差し戻されました`, attr: 'data-a="goLink" data-link="nenmatsu:0"', sub: esc(t.d.return_reason || '') }] : []; });
+window.EXTRA_DUE.push(() => { const t = nmTodo();
+  return t && t.kind === 'input' && daysTo(t.p.deadline) <= 7 ? [{ ic: 'form', kind: '年末調整', title: `${t.p.year}年分の申告`, attr: 'data-a="goLink" data-link="nenmatsu:0"', left: daysTo(t.p.deadline), sub: `締め切り ${md(t.p.deadline)}・去年の内容を写して始められます` }] : []; });
+
 start();
 })();
