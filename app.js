@@ -4719,7 +4719,8 @@ function mailThreads(src) {
     return { root: +r, list, last, subject: (list.find(x => x.id === +r) || list[0]).subject, at: last.at }; }).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 const mailUnreadN = () => S.mailReady ? new Set((S.mails || []).filter(mUnreadTo).map(mRoot)).size : 0;
-const mNames = ids => { const n = ids.map(id => P(id).name); return n.length > 3 ? `${n.slice(0, 3).join('・')} ほか${n.length - 3}人` : n.join('・'); };
+const mWho = id => { const p = P(id); return p.dept ? `${p.name}（${p.dept}）` : p.name; };
+const mNames = ids => { const n = ids.map(mWho); return n.length > 3 ? `${n.slice(0, 3).join('・')} ほか${n.length - 3}人` : n.join('・'); };
 function mailParties(th) {   // このつながりに出てくる人（自分を除く）
   const s = new Set(); th.list.forEach(m => { s.add(m.from_id); mTo(m.id).forEach(t => s.add(t.staff_id)); }); s.delete(S.me.id); return [...s];
 }
@@ -4729,9 +4730,9 @@ function mailFilesHtml(id, admin) {
 }
 function mailMsgHtml(m, to, admin) {
   const mine = m.from_id === S.me.id && !admin, rd = to.filter(t => t.read_at).length;
-  return `<article class="mmsg ${mine ? 'mine' : ''}" id="mm${m.id}"><div class="mmh"><span class="av sm">${esc(P(m.from_id).name.slice(0, 1))}</span><div class="mmw"><b>${esc(P(m.from_id).name)}</b><span class="sub">あて：${esc(mNames(to.map(t => t.staff_id)))}</span></div><span class="sub num">${fmtAt(m.at)}</span></div>
+  return `<article class="mmsg ${mine ? 'mine' : ''}" id="mm${m.id}"><div class="mmh"><span class="av sm">${esc(P(m.from_id).name.slice(0, 1))}</span><div class="mmw"><b>${esc(P(m.from_id).name)}<small class="mdept">${esc([P(m.from_id).dept, P(m.from_id).title].filter(Boolean).join('・'))}</small></b><span class="sub">あて：${esc(mNames(to.map(t => t.staff_id)))}</span></div><span class="sub num">${fmtAt(m.at)}</span></div>
     <div class="mmb">${esc(m.body)}</div>${mailFilesHtml(m.id, admin)}
-    ${mine ? `<div class="mrd sub" title="${esc(to.map(t => `${P(t.staff_id).name}：${t.read_at ? fmtAt(t.read_at) + 'に読みました' : 'まだ'}`).join('\n'))}">${icon('eye')}${to.length === 1 ? (rd ? `${fmtAt(to[0].read_at)}に読まれました` : 'まだ読まれていません') : `読んだ人 ${rd}／${to.length}人`}</div>` : ''}</article>`;
+    ${mine ? `<div class="mrd sub" title="${esc(to.map(t => `${mWho(t.staff_id)}：${t.read_at ? fmtAt(t.read_at) + 'に読みました' : 'まだ'}`).join('\n'))}">${icon('eye')}${to.length === 1 ? (rd ? `${fmtAt(to[0].read_at)}に読まれました` : 'まだ読まれていません') : `読んだ人 ${rd}／${to.length}人`}</div>` : ''}</article>`;
 }
 function mailPickHtml(arr, id) {
   return `<div class="mpick"><label class="btn sm">${icon('clip')}ファイルを付ける<input type="file" id="${id}" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.xlsx,.xls,.docx,.doc"></label><span class="sub">PDF・写真・Excel・Word（1つ10MB・10個まで）</span>
@@ -4742,13 +4743,13 @@ function mailCompose() {
   const hitS = ql ? S.staff.filter(s => s.id !== S.me.id && !n.to.includes(s.id) && (s.name.replace(/\s/g, '').includes(ql.replace(/\s/g, '')) || s.dept.includes(ql) || (s.title || '').includes(ql))).slice(0, 8) : [];
   const hitD = ql ? S.depts.filter(d => d.name.includes(ql) && !n.depts.includes(d.id) && S.staff.some(s => s.dept_id === d.id && s.id !== S.me.id)).slice(0, 4) : [];
   return `<section class="panel mcomp"><div class="ph2"><h2>${icon('mail')}新しいメール</h2><button type="button" class="btn text sm" data-a="mailCancel">やめる</button></div>
-    <div class="f"><span class="fl">あて先</span><div class="mtos">${n.to.map(id => `<span class="chip">${esc(P(id).name)}<button type="button" data-a="mailRmTo" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}${n.depts.map(id => `<span class="chip dept">${esc(deptById(id)?.name || '')}（部署の全員）<button type="button" data-a="mailRmDept" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}
+    <div class="f"><span class="fl">あて先</span><div class="mtos">${n.to.map(id => `<span class="chip">${esc(P(id).name)}<small>${esc(P(id).dept)}</small><button type="button" data-a="mailRmTo" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}${n.depts.map(id => `<span class="chip dept">${esc(deptById(id)?.name || '')}（部署の全員）<button type="button" data-a="mailRmDept" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}
       <input id="mTo" class="mtoin" placeholder="名前か部署を入れて選ぶ" value="${esc(n.q || '')}" autocomplete="off"></div>
       ${hitS.length || hitD.length ? `<div class="mhits">${hitS.map(s => `<button type="button" class="mhit" data-a="mailAddTo" data-id="${s.id}"><b>${esc(s.name)}</b><span class="sub">${esc(s.dept)}・${esc(s.title)}</span></button>`).join('')}${hitD.map(d => `<button type="button" class="mhit" data-a="mailAddDept" data-id="${d.id}"><b>${esc(d.name)}</b><span class="sub">部署の全員に送る</span></button>`).join('')}</div>` : ''}</div>
     <label class="f"><span class="fl">題名</span><input id="mSub" maxlength="200" value="${esc(n.subject)}"></label>
     <label class="f"><span class="fl">本文</span><textarea id="mBody" rows="8">${esc(n.body)}</textarea></label>
     ${mailPickHtml(ML.pick, 'mFile')}
-    <div class="row"><button type="button" class="btn primary" data-a="mailSend">${icon('send')}送る</button><span class="sub">見られるのは、送った人と受け取った人だけです。</span></div></section>`;
+    <div class="row"><button type="button" class="btn primary" data-a="mailSend">${icon('send')}送る</button></div></section>`;
 }
 function mailThreadHtml(th, admin) {
   const parties = admin ? [] : mailParties(th);
@@ -4758,7 +4759,7 @@ function mailThreadHtml(th, admin) {
       <div class="row"><button type="button" class="btn primary" data-a="mailReply" data-all="0">${icon('send')}返信</button>${parties.length > 1 ? `<button type="button" class="btn" data-a="mailReply" data-all="1">全員に返信（${parties.length}人）</button>` : ''}</div></div>`}</section>`;
 }
 function mailListHtml(ths, open, admin) {
-  return ths.length ? `<ul class="mlist">${ths.map(th => { const un = !admin && th.list.some(mUnreadTo), who = th.last.from_id === (admin ? '' : S.me.id) ? `あて：${mNames(mTo(th.last.id).map(t => t.staff_id))}` : P(th.last.from_id).name;
+  return ths.length ? `<ul class="mlist">${ths.map(th => { const un = !admin && th.list.some(mUnreadTo), who = th.last.from_id === (admin ? '' : S.me.id) ? `あて：${mNames(mTo(th.last.id).map(t => t.staff_id))}` : mWho(th.last.from_id);
     return `<li><button type="button" class="mli ${un ? 'un' : ''} ${open === th.root ? 'on' : ''}" data-a="${admin ? 'mailAdmOpen' : 'mailOpen'}" data-r="${th.root}">${un ? '<i class="dot"></i>' : ''}<span class="mlw"><span class="mlt"><b>${esc(who)}</b><span class="sub num">${fmtAt(th.at)}</span></span><span class="mls">${esc(th.subject)}${th.list.length > 1 ? `<span class="mlc num">${th.list.length}</span>` : ''}</span><span class="mlb sub">${esc(th.last.body.replace(/\s+/g, ' ').slice(0, 60))}</span></span></button></li>`; }).join('')}</ul>` : emptyArt(ML.q ? '見つかりませんでした' : 'メールはまだありません');
 }
 VIEWS.mail = function () {
@@ -4772,7 +4773,7 @@ VIEWS.mail = function () {
     (S.mailTo || []).forEach(t => { if (t.staff_id === S.me.id && !t.read_at && th.list.some(m => m.id === t.mail_id)) t.read_at = new Date().toISOString(); });
     S.notices.forEach(n => { if (n.link === 'mail:' + r) n.is_read = true; }); setTimeout(() => { renderBell(); }, 0); }
   const right = ML.nw ? mailCompose() : th ? mailThreadHtml(th) : `<section class="panel mempty">${emptyArt('左の一覧からメールを選んでください')}</section>`;
-  return `${pageHead('院内メール', '職員どうしだけのメールです。<b>見られるのは、送った人と受け取った人だけ</b>です（総務や上長も見られません）。', `<button class="btn primary" type="button" data-a="mailNew">${icon('mail')}新しく書く</button>`)}
+  return `${pageHead('院内メール', '', `<button class="btn primary" type="button" data-a="mailNew">${icon('mail')}新しく書く</button>`)}
   <div class="mailw ${ML.nw || th ? 'has-open' : ''}"><section class="panel flush mleft">
     <div class="msearch">${icon('search')}<input id="mQ" placeholder="題名・本文・名前でさがす" value="${esc(ML.q)}"></div>
     ${q ? `<p class="sub mqh">「${esc(q)}」で ${ths.length}件</p>` : tabs([['in', '受け取った', inT.filter(t => t.list.some(mUnreadTo)).length || null], ['out', '送った', null]], ML.tab, 'data-a="mailTab" data-t')}

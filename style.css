@@ -1943,3 +1943,5 @@ body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
   .mmb,.mfiles,.mrd{margin-left:0}
 }
 .mcomp .ph2 h2,.mthread .ph2 h2{display:flex;align-items:center;gap:8px}
+.mmw .mdept{font-weight:500;font-size:12px;color:var(--fg3);margin-left:8px}
+.mtos .chip small{font-weight:500;color:var(--fg3);margin-left:4px;font-size:12px}
