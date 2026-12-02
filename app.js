@@ -498,7 +498,7 @@ function hubDefs() {
   const hr = S.hrReady ? (() => { const pend = S.procs.filter(p => (p.staff_id === S.me.id && p.status === 'input') || (can('hr') && p.status === 'check')).length;
     const sign = S.contracts.filter(c => c.staff_id === S.me.id && c.status === 'sent').length, lic = S.lics.filter(l => l.staff_id === S.me.id && l.expires_on && daysTo(l.expires_on) <= 30).length;
     const sv = S.surveys.filter(v => surveyOpen(v) && surveyFor(v) && !svAnswered(v)).length, run = stressRun(), st = run && !myStress(run) && !futureHire(S.me.id) ? 1 : 0;
-    return { n: pend + sign + lic + sv + st, views: [
+    return { n: pend + sign + lic + sv + st, views: [[true, 'shime', '締め切り', bd(nowDue().length, '締め切りのあるもの')],
       [S.procs.some(p => p.staff_id === S.me.id) || can('hr'), 'hr', '入職・退職'], [S.contracts.some(c => c.staff_id === S.me.id) || can('hr'), 'contracts', '雇用契約'],
       [S.nmReady, 'nenmatsu', '年末調整'], [true, 'lics', '資格・免許'], [true, 'survey', 'アンケート'], [S.stressRuns.length > 0, 'stress', 'ストレスチェック']] }; })() : null;
   const hubs = [
@@ -607,6 +607,12 @@ function quickCards() {
   ];
   const todo = myTodo();
   if (todo) items.push(['warn', 'back', '勤務の確かめ', '勤務', todo, 'data-nav="work"', '打刻もれ・退勤のずれなど、確かめること']);
+  if (HOME_ALT === 'd') {   // 新しいホームと同じ言葉にそろえる（12/2）：差し戻し＋勤務の確かめ → 確認事項、期限が近い → 締め切り
+    const ckn = myChecks().reduce((x, r) => x + r.n, 0);
+    for (let i = items.length - 1; i >= 0; i--) if (['差し戻し', '勤務の確かめ', '期限が近い'].includes(items[i][2])) items.splice(i, 1);
+    items.unshift(['warn', 'back', '確認事項', '確認', ckn, 'data-nav="home"', '打刻・時間のずれ・差し戻しなど、確かめること']);
+    items.push(['clock', 'wait', '締め切り', '締切', nowDue().length, 'data-a="goShime" data-t="now"', '締め切りのあるもの（アンケート・年末調整など）']);
+  }
   if (missApplies()) items.push(['file', 'back', '未提出', '未提出', missItems().length, 'data-nav="todo" data-to="tdMiss"', '出すものを、まだ出していない人（寮の証券の写し・休みの希望など）']);
   return items.filter(x => x[4] > 0).map(([ic, cls, l, sh, n, nav, tip]) => `<button type="button" class="qcard ${n ? cls : 'zero'} ${nav.includes('"work"') ? 'qwork' : ''}" ${nav} title="${tip}"><span class="qi">${icon(ic)}</span><span class="qn num">${n}</span><span class="ql">${l}</span><span class="qs">${sh}</span></button>`).join('');
 }
@@ -796,7 +802,7 @@ function homeTiles() {
   return `<div class="htiles">
     ${ap ? tl('inbox', w.some(x => waitDays(x) >= 3) ? 'back' : 'turn', `決裁待ち${mgrTag(true)}`, w.length, `3日以上 ${w.filter(x => waitDays(x) >= 3).length}件`, 'data-nav="wait"') : ''}
     ${tl('warn', 'back', '確認事項', ckn, cats || '打刻・差し戻しなど', ck.length === 1 ? ck[0].attr : 'data-a="goChecks"')}
-    ${tl('clock', late ? 'back' : 'wait', '期日の用事', due.length, late ? `3日以内 ${late}件` : 'アンケート・年末調整など', 'data-nav="todo"')}
+    ${tl('clock', late ? 'back' : 'wait', '締め切り', due.length, late ? `3日以内 ${late}件` : 'アンケート・年末調整など', 'data-a="goShime" data-t="now"')}
     ${S.boardReady ? tl('mega', 'info', 'お知らせ', un, 'まだ読んでいないもの', 'data-nav="board"') : ''}
   </div>`;
 }
@@ -843,7 +849,7 @@ function hcard(o) {
   const n = o.n ?? o.items.length, more = Math.max(0, n - (o.max || 3));
   return `<section class="panel hcard ${n ? o.cls || '' : 'zero'} ${o.wide ? 'wide' : ''}"><div class="hch">
       <span class="si ${n ? o.cls || 'info' : 'info'}">${icon(o.ic)}</span><h3>${o.title}</h3>${o.noCount ? '' : `<b class="hcn num">${n}<small>件</small></b>`}</div>
-    ${o.body != null ? o.body : n ? `<ul class="hcl">${o.items.slice(0, o.max || 3).map(x => `<li class="click" ${x.attr || ''}>${x.dot ? '<i class="dot"></i>' : ''}<span class="hct">${esc(x.t)}</span>${x.sub ? `<span class="hcs">${x.sub}</span>` : ''}${x.qa || ''}</li>`).join('')}</ul>` : `<p class="hc0">${o.empty || 'ありません'}</p>`}
+    ${o.body != null ? o.body : n ? `<ul class="hcl">${o.items.slice(0, o.max || 3).map(x => `<li class="click ${o.two ? 'two' : ''}" ${x.attr || ''}>${x.dot ? '<i class="dot"></i>' : ''}${o.two ? `<span class="h2l"><span class="hct">${esc(x.t)}</span>${x.sub ? `<span class="hcs">${x.sub}</span>` : ''}</span>` : `<span class="hct">${esc(x.t)}</span>${x.sub ? `<span class="hcs">${x.sub}</span>` : ''}`}${x.qa || ''}</li>`).join('')}</ul>` : `<p class="hc0">${o.empty || 'ありません'}</p>`}
     ${o.foot ? `<div class="hcf"><button class="btn text sm" type="button" ${o.foot[1]}>${more ? `ほか${more}件 ・ ` : ''}${o.foot[0]}</button></div>` : ''}</section>`;
 }
 function homeCards(withTiles) {
@@ -861,9 +867,9 @@ function homeCards(withTiles) {
   G('act'); if (S.workReady && !withTiles) cards.push(hcard({ ic: 'warn', cls: wc.length ? 'back' : '', title: '勤務の確かめ', items: wc.map(x => ({ t: x.t, sub: esc(x.sub), attr: x.attr })), foot: ['わたしの勤務', 'data-nav="work" data-to="dayList"'], empty: '届が要るずれはありません' }));
   G('read'); if (S.boardReady) { const all = S.bul.filter(b => bulLive(b) && isBulTarget(b)).sort((a, b) => b.id - a.id), un = bulToRead();
     cards.push(hcard({ ic: 'mega', cls: un.length ? 'info' : '', title: 'お知らせ', n: un.length, items: all.map(b => { const unread = b.need_read && !bulRead(b) && b.author_id !== S.me.id;
-      return { t: b.title, sub: fmtDay(b.created_at), dot: unread, attr: `data-a="goBul" data-b="${b.id}"`, qa: unread ? `<button type="button" class="btn sm tq" data-a="bulRead" data-b="${b.id}">読みました</button>` : '' }; }), max: 4, foot: ['お知らせ', 'data-nav="board"'], empty: 'いまお知らせはありません' })); }
+      return { t: b.title, sub: fmtDay(b.created_at), dot: unread, attr: `data-a="goBul" data-b="${b.id}"`, qa: unread ? `<button type="button" class="btn sm tq" data-a="bulRead" data-b="${b.id}">読みました</button>` : '' }; }), max: 4, two: true, foot: ['お知らせ', 'data-nav="board"'], empty: 'いまお知らせはありません' })); }
   const due = nowDue();
-  G('read'); cards.push(hcard({ ic: 'clock', cls: due.some(x => x.due && daysTo(x.due) < 0) ? 'back' : due.length ? 'wait' : '', title: '期日のある用事', items: due.map(x => ({ t: x.label, sub: esc(dueWhen(x) || '期日なし'), attr: dueAttr(x) })), max: 4, foot: ['まとめて見る', 'data-nav="todo"'], empty: '期日の来ている用事はありません' }));
+  G('read'); cards.push(hcard({ ic: 'clock', cls: due.some(x => x.due && daysTo(x.due) < 0) ? 'back' : due.length ? 'wait' : '', title: '締め切り', items: due.map(x => ({ t: x.label, sub: esc(dueWhen(x) || '期日なし'), attr: dueAttr(x) })), max: 4, foot: ['一覧・済んだもの', 'data-a="goShime" data-t="now"'], empty: 'いま締め切りのあるものはありません' }));
   const rd = readItems().filter(x => x.kind !== 'お知らせ'), more = [...toReceive().map(x => ({ t: `届いたら「受け取った」：${x.title}`, attr: `data-open="${x.id}"` })), ...rd.map(x => ({ t: x.title, sub: esc(x.kind), attr: x.attr }))];
   if (missApplies()) { const mi = missItems(); if (mi.length) more.unshift({ t: `まだ出していないもの ${mi.length}件`, sub: `${mgrTag(true)}出していない人の一覧`, attr: 'data-nav="todo" data-to="tdMiss"' }); }
   G('read'); if (more.length) cards.push(hcard({ ic: 'eye', cls: 'info', title: 'そのほか', items: more, foot: ['まとめて見る', 'data-nav="todo"'] }));
@@ -1130,7 +1136,8 @@ function confirmTodo(sid) {
 // 関数は { view, label, icon, due:'YYYY-MM-DD' または null, mark:'未提出' など, link?:'survey:3' } か、その配列を返す。
 window.DUE_ITEMS = window.DUE_ITEMS || [];
 const BUILTIN_DUE = [
-  () => S.workReady ? confirmTodo(S.me.id).map(ym => ({ view: 'work', label: `${+ym.slice(5)}月の勤務の確認`, icon: 'check', due: confirmDue(ym), mark: '未確認', link: 'confirm' })) : [],
+  // 勤務の確認は「確認事項」に出すので、締め切りには出さない（12/2 あがさん）
+  () => S.workReady && HOME_ALT !== 'd' ? confirmTodo(S.me.id).map(ym => ({ view: 'work', label: `${+ym.slice(5)}月の勤務の確認`, icon: 'check', due: confirmDue(ym), mark: '未確認', link: 'confirm' })) : [],
   () => { if (!S.hrReady) return null; const wm = openWishMonth(); return wm && !S.wishes.some(w => w.staff_id === S.me.id && w.day.startsWith(wm.ym)) ? { view: 'work', label: `${+wm.ym.slice(5)}月の休みの希望`, icon: 'cal', due: wm.deadline, mark: '未提出', link: 'wish' } : null; },
   () => { if (!S.hrReady) return null; const run = stressRun(); return run && !myStress(run) && !futureHire(S.me.id) ? { view: 'stress', label: 'ストレスチェック', icon: 'heart', due: run.open_until, mark: '未受検', link: `stress:${run.id}` } : null; },
   () => S.hrReady ? S.surveys.filter(v => surveyOpen(v) && surveyFor(v) && !svAnswered(v)).map(v => ({ view: 'survey', label: 'アンケート', icon: 'form', due: v.until_d || null, mark: '未回答', link: `survey:${v.id}` })) : [],
@@ -1138,6 +1145,32 @@ const BUILTIN_DUE = [
   () => S.hrReady ? S.contracts.filter(c => c.staff_id === S.me.id && c.status === 'sent').map(c => ({ view: 'contracts', label: '雇用契約', icon: 'pen', due: null, mark: '未同意', link: `contract:${c.id}` })) : [],
   () => S.hrReady ? S.procs.filter(p => p.staff_id === S.me.id && p.status === 'input').map(p => ({ view: 'hr', label: '入職・退職の手続き', icon: 'user', due: p.due_d || null, mark: '未提出', link: `hr:${p.id}` })) : [],
 ];
+// 済んだもの（12/2 あがさん）：自分が出したもの・答えたものを、出した日つきで新しい順に。ほかの機能は window.DONE_ITEMS に足す。
+window.DONE_ITEMS = window.DONE_ITEMS || [];
+const BUILTIN_DONE = [
+  () => (S.confirms || []).filter(c => c.staff_id === S.me.id).map(c => ({ label: `${+c.ym.slice(5)}月の勤務の確認`, kind: '勤務', ic: 'check', at: c.at, attr: 'data-nav="work"' })),
+  () => { if (!S.hrReady) return []; const by = {}; S.wishes.filter(w => w.staff_id === S.me.id).forEach(w => (by[w.day.slice(0, 7)] = by[w.day.slice(0, 7)] || []).push(w));
+    return Object.entries(by).map(([ym, ws]) => ({ label: `${+ym.slice(5)}月の休みの希望（${ws.length}日）`, kind: '勤務', ic: 'cal', at: ws.map(w => w.at).sort().pop(), attr: 'data-nav="work"' })); },
+  () => S.hrReady ? S.svDone.filter(x => x.staff_id === S.me.id).map(x => { const v = S.surveys.find(y => y.id === x.survey_id); return { label: v ? v.title : 'アンケート', kind: 'アンケート', ic: 'form', at: x.on_d, attr: `data-a="goLink" data-link="survey:${x.survey_id}"` }; }) : [],
+  () => S.hrReady ? S.stress.filter(x => x.staff_id === S.me.id).map(x => { const r = S.stressRuns.find(y => y.id === x.run_id); return { label: r ? r.title : 'ストレスチェック', kind: 'ストレスチェック', ic: 'heart', at: x.at, attr: 'data-nav="stress"' }; }) : [],
+  () => S.hrReady ? S.contracts.filter(c => c.staff_id === S.me.id && c.status === 'signed').map(c => ({ label: c.title, kind: '雇用契約', ic: 'pen', at: c.signed_at, attr: `data-a="goLink" data-link="contract:${c.id}"`, mark: '同意ずみ' })) : [],
+  () => S.hrReady ? S.procs.filter(p => p.staff_id === S.me.id && p.status !== 'input').map(p => ({ label: `${p.kind}の手続き`, kind: '手続き', ic: 'user', at: p.done_at || p.updated_at, attr: `data-a="goLink" data-link="hr:${p.id}"`, mark: p.status === 'done' ? '終わり' : '総務が確かめ中' })) : [],
+];
+function doneItems() {
+  const out = [];
+  [...BUILTIN_DONE, ...window.DONE_ITEMS].forEach(f => { try { (f() || []).forEach(x => { if (x && x.label && x.at) out.push(x); }); } catch (err) { console.error(err); } });
+  return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+const atDay = at => { const d = /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : new Intl.DateTimeFormat('sv-SE', { timeZone: TZ }).format(new Date(at)); return (d.slice(0, 4) === todayYmd().slice(0, 4) ? '' : `${d.slice(0, 4)}年`) + md(d); };
+VIEWS.shime = function () {
+  const tab = S.shimeTab === 'done' ? 'done' : 'now', due = nowDue(), done = doneItems();
+  const row = (ic, cls, t, sub, mark, attr) => `<li><button type="button" class="duei" ${attr}><span class="si ${cls}">${icon(ic)}</span><span class="dl"><b>${esc(t)}</b><span class="sub">${sub}</span></span>${mark ? `<span class="lbl ${cls === 'ok' ? 'ok' : cls}">${esc(mark)}</span>` : ''}${icon('chevr')}</button></li>`;
+  const body = tab === 'now'
+    ? (due.length ? `<ul class="duel">${due.map(x => row(x.icon || 'info', dueCls(x), x.label, esc(dueWhen(x) || '期日なし・お早めに'), x.mark || '未提出', dueAttr(x))).join('')}</ul>` : emptyArt('いま締め切りのあるものはありません'))
+    : (done.length ? `<ul class="duel">${done.map(x => row(x.ic || 'check', 'ok', x.label, `${esc(x.kind)}・${atDay(x.at)}に出しました`, x.mark || '済み', x.attr)).join('')}</ul>` : emptyArt('まだ済んだものはありません'));
+  return `${pageHead('締め切り', '出したり答えたりするもので、締め切りのあるものです。済むと「済んだもの」に移り、あとから中身を見られます。')}
+  <section class="panel flush shimep">${tabs([['now', 'これから', due.length], ['done', '済んだもの', done.length]], tab, 'data-a="shimeTab" data-t')}${body}</section>`;
+};
 function nowDue() {
   const out = [];
   [...BUILTIN_DUE, ...window.DUE_ITEMS].forEach(f => { try { const r = f(); (Array.isArray(r) ? r : [r]).forEach(x => { if (x && x.view && x.label) out.push(x); }); } catch (err) { console.error(err); } });
@@ -1150,11 +1183,11 @@ const dueCls = x => x.due && daysTo(x.due) <= 3 ? 'back' : 'wait';
 function dueNav(items) {
   if (!items.length) return '';
   const open = !!S.dueNavOpen;
-  return `<div class="ndue ${open ? 'open' : ''}"><button type="button" class="nduehd" data-a="dueNavT" aria-expanded="${open}">${icon('clock')}<span class="nl">期日の用事</span><b class="badge">${items.length}</b>${icon('chevr')}</button><div class="nduel">${!open ? '' : items.map(x => `<button type="button" class="nduei" ${dueAttr(x)}>${icon(x.icon || 'info')}<span class="nl"><span class="dlb">${esc(x.label)}</span><small><b class="${dueCls(x)}">${esc(x.mark || '未提出')}</b>${x.due ? '・' + md(x.due) + 'まで' : ''}</small></span></button>`).join('')}</div></div>`;
+  return `<div class="ndue ${open ? 'open' : ''}"><button type="button" class="nduehd" data-a="dueNavT" aria-expanded="${open}">${icon('clock')}<span class="nl">締め切り</span><b class="badge">${items.length}</b>${icon('chevr')}</button><div class="nduel">${!open ? '' : items.map(x => `<button type="button" class="nduei" ${dueAttr(x)}>${icon(x.icon || 'info')}<span class="nl"><span class="dlb">${esc(x.label)}</span><small><b class="${dueCls(x)}">${esc(x.mark || '未提出')}</b>${x.due ? '・' + md(x.due) + 'まで' : ''}</small></span></button>`).join('') + `<button type="button" class="nduei nduemore" data-a="goShime" data-t="done">${icon('check')}<span class="nl">済んだものを見る</span></button>`}</div></div>`;
 }
 function duePanel() {
   const items = nowDue(); if (!items.length) return '';
-  return `<section class="panel duep"><div class="ph2"><h2>${icon('clock')}期日のある用事</h2><span class="sub">済むと、こことメニューの上から消えます</span></div>
+  return `<section class="panel duep"><div class="ph2"><h2>${icon('clock')}締め切り</h2><span class="sub">済むと、こことメニューの上から消えます</span></div>
     <ul class="duel">${items.map(x => `<li><button type="button" class="duei" ${dueAttr(x)}><span class="si ${dueCls(x)}">${icon(x.icon || 'info')}</span><span class="dl"><b>${esc(x.label)}</b><span class="sub">${esc(dueWhen(x) || '期日なし・お早めに')}</span></span><span class="lbl ${dueCls(x)}">${esc(x.mark || '未提出')}</span>${icon('chevr')}</button></li>`).join('')}</ul></section>`;
 }
 
@@ -3189,6 +3222,8 @@ document.addEventListener('click', async e => {
   const a = d.a; if (!a) return;
   if (a === 'printFax') { doPrint('fax'); return; }
   if (a === 'printSum') { doPrint('sum'); return; }
+  if (a === 'goShime') { S.shimeTab = d.t || 'now'; S.moreOpen = false; go('shime'); return; }
+  if (a === 'shimeTab') { S.shimeTab = d.t; render(); return; }
   if (a === 'goChecks') { const h = [...document.querySelectorAll('.hcard h3')].find(x => x.textContent.startsWith('確認事項')); if (h) { const c = h.closest('.hcard'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1200); } return; }
   if (a === 'goBul') { S.view = 'board'; S.open = null; S.notesOpen = false; S.moreOpen = false; render(); setTimeout(() => { const el = $('#bul' + d.b); if (el) el.scrollIntoView({ block: 'start' }); }, 0); return; }
   if (a === 'circSeen') { const cm = $('#circCm')?.value || null; await rpc('circ_seen', cm ? { p_id: +d.id, p_comment: cm } : { p_id: +d.id }, '「見た」の印を押しました'); return; }
@@ -5082,6 +5117,7 @@ window.DUE_ITEMS.push(() => {
   if (can('nenmatsu') && an > 0 && nmOpenNow(p)) out.push({ view: 'nmAdmin', label: '年末調整の受付', icon: 'form', due: p.deadline, mark: `確定待ち ${an}件` });
   return out;
 });
+window.DONE_ITEMS.push(() => S.nmReady ? (S.nmD || []).filter(x => x.staff_id === S.me.id && x.submitted_at).map(x => ({ label: `年末調整の申告（${x.year}年分）`, kind: '年末調整', ic: 'form', at: x.submitted_at, attr: `data-a="goLink" data-link="nenmatsu:${x.id}"`, mark: NMST[nmState(x)][1] })) : []);
 window.EXTRA_READ = window.EXTRA_READ || [];
 window.EXTRA_DUE = window.EXTRA_DUE || [];
 window.EXTRA_READ.push(() => { const t = nmTodo();

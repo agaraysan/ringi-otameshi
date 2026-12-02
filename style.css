@@ -1877,3 +1877,14 @@ body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
 .hkl .hkn{flex:none;min-width:26px;height:26px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;color:#fff;background:var(--back)}
 .hkl .hkn.wait{background:var(--wait)}
 .hcard.flash{box-shadow:0 0 0 3px var(--back-line)}
+
+/* お知らせのカードは1件2行（12/2）：上に題名、下に日付 */
+.hcl li.two{align-items:center;padding-top:9px;padding-bottom:9px}
+.hcl li.two .h2l{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hcl li.two .hct{white-space:normal;overflow:visible;line-height:1.45}
+.hcl li.two .hcs{max-width:none}
+.hcl li.two .dot{align-self:flex-start;margin-top:8px}
+/* 締め切り（12/2） */
+.shimep .tabs{padding:6px 16px 0}
+.shimep .duel{margin:0;padding:6px 12px 12px}
+.nduemore{color:var(--fg3)}
