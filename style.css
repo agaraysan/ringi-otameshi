@@ -1984,3 +1984,5 @@ body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
 @media (max-width:820px){ .mwait{margin-left:0} }
 .mlt .sub{flex:none;white-space:nowrap}
 .mleft .tabs button{padding-left:10px;padding-right:10px}
+#mSpan{flex:none;width:auto;min-width:6.5em}
+.mqh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
