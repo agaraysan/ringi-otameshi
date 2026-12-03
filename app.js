@@ -508,7 +508,7 @@ function hubDefs() {
   const hubs = [
     { k: 'home', label: 'ホーム', ic: 'home', views: [[true, 'home', 'ホーム']] },
     { k: 'req', label: '申請・購入', ic: 'doc', badge: bd(w + back, '決裁待ち・差し戻し', w ? '' : 'warn'), views: [[true, 'new', '新しく申請する'], [true, 'list', 'わたしの申請', bd(back, '差し戻し')], [ap, 'wait', '決裁待ち', bd(w, '決裁待ち', '')], [ap, 'done', '決裁した履歴'], [S.extraReady && (ap || S.me.is_soumu), 'away', '留守の代わり'],
-      [S.extraReady && (S.me.is_soumu || S.me.is_boss || can('budget')), 'budget', '部署の予算'], [S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()), 'buy', '購入の進み']], first: ap && w ? 'wait' : 'list' },
+      [S.extraReady && (S.me.is_soumu || S.me.is_boss || can('budget')), 'budget', '部署の予算'], [S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()), 'buy', '購入の進み'], [true, 'archive', '書類の保管（A4）']], first: ap && w ? 'wait' : 'list' },
     { k: 'work', label: '勤務・勤務予定', ic: 'clock', badge: bd(todo, '確かめること'), views: [[S.workReady, 'work', 'わたしの勤務', bd(todo, '確かめること')], [S.workReady && canTeam(), 'team', '部署の勤務表'], [S.flowReady && (S.me.is_soumu || S.me.is_boss), 'ot', '働き方の見張り']] },
     ...(hr ? [{ k: 'hr', label: '手続き', ic: 'user', badge: bd(hr.n, 'やること'), views: hr.views }] : []),
     { k: 'info', label: 'お知らせ・院内', ic: 'mega', badge: bd(bulToRead().length + mailUnreadN(), '読んでほしい・まだ読んでいないメール'), views: [[S.mailReady, 'mail', '院内メール', bd(mailUnreadN(), 'まだ読んでいないメール', 'info')], [S.boardReady, 'board', 'お知らせ', bd(bulToRead().length, '読んでほしい')], [S.boardReady, 'book', '部屋・物の予約'], [S.boardReady, 'docs', '文書'], [S.boardReady, 'ask', '規程の質問']] },
@@ -551,6 +551,7 @@ function render() {
   document.body.classList.toggle('menu-new', MENU_NEW);
   document.body.classList.toggle('more-open', S.moreOpen);
   renderNotes();
+  requestAnimationFrame(fitA4);
   const r = S.open ? R(S.open) : null;
   const key = r ? 'r' + r.id : S.view + (S.edit || '') + (S.view === 'new' ? S.step : '');
   $('#view').innerHTML = r ? detail(r) : hubTabs() + (VIEWS[S.view] || VIEWS.home)();
@@ -2294,6 +2295,27 @@ function budgetCard(r) {
   </section>`;
 }
 
+// 紙の題名（12/3 あがさん「申請書の形で」）：一般の稟議は「稟議書」、届は「〇〇届」、ほかは「〇〇申請書」
+function docTitle(r) {
+  const t = T(r.type_id), nm = (r.type_name || t?.name || '').trim();
+  if (t?.report) return '報 告 書';
+  if (!nm || nm === '一般の稟議') return '稟 議 書';
+  if (/届(け出)?$/.test(nm)) return esc(nm.replace(/の?届け出$/, '届'));
+  const m = /^(.+?)（(.+?)(の申請)?）$/.exec(nm);
+  return m ? `${esc(m[1])} 申請書<small>（${esc(m[2])}）</small>` : `${esc(nm.replace(/の申請$/, ''))} 申請書`;
+}
+// 物品購入の「購入の記録」（伝票の欄）。紙の申請書に足す
+function buyRecord(r) {
+  const b = S.flowReady ? buyOf(r.id) : null; if (!b) return '';
+  const who = id => id ? `（${esc(P(id).name)}）` : '';
+  const row = (k, v) => `<tr><th>${k}</th><td>${v || '<span class="pdmute">まだ</span>'}</td></tr>`;
+  return `<div class="pdh2">購入の記録（伝票）</div><table class="pkv pbuy">
+    ${row('発注', b.ordered_on ? `${md(b.ordered_on)}${b.vendor ? `　業者：${esc(b.vendor)}` : ''}${who(b.ordered_by)}` : '')}
+    ${row('納品・受け取り', b.delivered_on ? `${md(b.delivered_on)}${who(b.delivered_by)}` : '')}
+    ${row('請求書', b.invoiced_on ? `${md(b.invoiced_on)}${b.invoice_amount != null ? `　金額：${yen(b.invoice_amount)}` : ''}${who(b.invoiced_by)}` : '')}
+    ${row('支払い', b.paid_on ? `${md(b.paid_on)}${who(b.paid_by)}` : '')}
+    ${b.note ? row('メモ', esc(b.note)) : ''}</table>`;
+}
 // 紙の稟議書の形（印刷のときだけ出る）。印の欄は右に申請者、左へ行くほど上の人。
 function printDoc(r) {
   const route = routeOf(r.id), t = T(r.type_id), owner = P(r.owner_id);
@@ -2323,14 +2345,80 @@ function printDoc(r) {
   const d = new Date(Date.parse(r.created_at)); const dd = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric' }).format(d);
   return `<section class="printdoc pmain" aria-hidden="true">
     <div class="pdtop"><div class="pdno">申請番号 ${no(r)}<br>申請日 ${dd}</div></div>
-    <div class="pdtitle">${report ? '報 告 書' : '稟 議 書'}</div>
+    <div class="pdtitle ${docTitle(r).length > 8 ? 'long' : ''}">${docTitle(r)}</div>
     ${report ? '' : `<table class="pstamp" style="${cw(cells.length)}"><tr>${cells.join('')}</tr></table>`}
     ${ccells.length ? `<div class="pdcirc"><span>${report ? '見た人（回覧）' : '回覧'}</span><table class="pstamp pcirc" style="${cw(ccells.length + 1)}"><tr>${ccells.join('')}</tr></table></div>` : ''}
     <table class="pkv">${kv.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
+    ${buyRecord(r)}
     ${cm.length ? `<div class="pdh2">意見・コメント</div><ul class="pcm">${cm.map(l => `<li>${esc(l.text)}（${fmtAt(l.at)}）：「${esc(l.comment)}」</li>`).join('')}</ul>` : ''}
     <p class="pfoot">稟議・申請（お試し版）から印刷　${new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}　※架空のデータです</p>
   </section>`;
 }
+
+// ---- 書類の保管（12/3 あがさん）：申請はすべて、申請書の形（印つき）でA4・1枚に。表の印刷ではない。
+// 画面でA4のまま見て、1件ずつ、またはまとめて（1件1枚）印刷・PDFにできる。見られるのは、ふだん見られる申請だけ。
+const AR = { ym: '', type: '', st: 'ok', sel: new Set(), view: null };
+// ほかの書類もここに並べられる（例：受付の日計表）。
+// ARC_MORE.push({ key: 'nk', name: '受付の日計表', items: () => [{ id: 'nk:2026-12-01', title, sub, at: '2026-12-01', st: 'ok', pill: '<span ...>', doc: () => '<div class="printdoc pmain">…</div>' }] })
+const ARC_MORE = [];
+function arcAll() {
+  const rg = S.ringi.map(r => ({ id: 'r' + r.id, rid: r.id, title: r.title, pill: pill(r), type: 't' + r.type_id, st: r.status,
+    at: String(decidedAt(r) || r.created_at), sub: `${no(r)}・${esc(r.type_name)}・${esc(P(r.owner_id).name)}・${fmtDay(decidedAt(r) || r.created_at)}`, doc: () => printDoc(r) }));
+  const more = ARC_MORE.flatMap(m => { try { return (m.items() || []).map(x => ({ ...x, type: 'x' + m.key, at: String(x.at || '') })); } catch (_) { return []; } });
+  return rg.concat(more);
+}
+function arcList() {
+  return arcAll().filter(x => (!AR.type || x.type === AR.type) && (AR.st === 'all' || x.st === AR.st) && (!AR.ym || x.at.slice(0, 7) === AR.ym))
+    .sort((a, b) => b.at.localeCompare(a.at) || String(b.id).localeCompare(String(a.id), 'ja', { numeric: true }));
+}
+const arcItem = id => arcAll().find(x => x.id === id);
+const onscreen = html => html.replace('class="printdoc pmain"', 'class="printdoc pmain onscreen"').replace(' aria-hidden="true"', '');
+VIEWS.archive = function () {
+  const all = arcAll(), list = arcList(), yms = [...new Set(all.map(x => x.at.slice(0, 7)).filter(Boolean))].sort().reverse();
+  const cur = AR.view && list.find(x => x.id === AR.view);
+  [...AR.sel].forEach(id => { if (!list.some(x => x.id === id)) AR.sel.delete(id); });
+  const types = S.types.map(t => ['t' + t.id, t.name]).concat(ARC_MORE.map(m => ['x' + m.key, m.name]));
+  return `${pageHead('書類の保管（A4）', '申請はすべて、申請書の形（印つき）でA4・1枚にできます。印刷の画面で「PDFに保存」を選ぶと、PDFで残せます。', `<button class="btn primary" type="button" data-a="arcPrint" ${AR.sel.size || list.length ? '' : 'disabled'}>${icon('print')}${AR.sel.size ? `選んだ ${AR.sel.size}件を印刷・PDF` : `表示中の ${list.length}件を印刷・PDF`}</button>`)}
+  <section class="panel arcf"><div class="row">
+    <label class="f"><span class="fl">月（決裁した月・まだなら申請した月）</span><select id="arcYm"><option value="">すべて</option>${yms.map(y => `<option value="${y}" ${AR.ym === y ? 'selected' : ''}>${+y.slice(0, 4)}年${+y.slice(5)}月</option>`).join('')}</select></label>
+    <label class="f"><span class="fl">種類</span><select id="arcType"><option value="">すべて</option>${types.map(([v, nm]) => `<option value="${v}" ${AR.type === v ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>
+    <label class="f"><span class="fl">状況</span><select id="arcSt">${[['ok', '決裁済み'], ['wait', '回覧中'], ['back', '差し戻し'], ['no', '却下'], ['wd', '取り下げ'], ['all', 'すべて']].map(([k, l]) => `<option value="${k}" ${AR.st === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  </div></section>
+  <div class="arcw ${cur ? 'has-open' : ''}"><section class="panel flush arcl">
+    <div class="arch"><label class="chk"><input type="checkbox" id="arcAll" ${list.length && list.every(x => AR.sel.has(x.id)) ? 'checked' : ''}> すべて選ぶ</label><span class="sub">${list.length}件</span></div>
+    ${list.length ? `<ul class="arclist">${list.map(x => `<li class="${AR.view === x.id ? 'on' : ''}"><input type="checkbox" class="arcck" data-id="${x.id}" ${AR.sel.has(x.id) ? 'checked' : ''} aria-label="選ぶ"><button type="button" class="arci" data-a="arcView" data-id="${x.id}"><span class="arct"><b>${esc(x.title)}</b>${x.pill || ''}</span><span class="sub">${x.sub || ''}</span></button></li>`).join('')}</ul>` : emptyArt('この条件の書類はありません')}
+  </section>
+  <div class="arcp">${cur ? `<div class="arcbar"><button type="button" class="btn text sm arcback" data-a="arcBack">${icon('back')}一覧へ</button><b>${esc(cur.title)}</b><button type="button" class="btn sm" data-a="arcPrint1" data-id="${cur.id}">${icon('print')}この1件を印刷・PDF</button>${cur.rid ? `<button type="button" class="btn sm text" data-open="${cur.rid}">申請を開く</button>` : ''}</div>
+    <div class="a4wrap"><div class="a4">${onscreen(cur.doc())}</div></div>` : `<section class="panel mempty">${emptyArt('左の一覧から選ぶと、A4の形で見られます')}</section>`}</div></div>
+  <div class="pbatch" aria-hidden="true"></div>`;
+};
+// 書類をA4で印刷する入口（見本 → 印刷）。docs は '<div class="printdoc pmain">…</div>' の並び。1件1枚になる
+function printA4(docs) { docs = docs.filter(Boolean); if (docs.length) printPreview(docs, () => arcPrintNow(docs)); }
+function arcPrint(ids) { const all = arcAll(); printA4(ids.map(id => all.find(x => x.id === id)).filter(Boolean).map(x => x.doc())); }
+function arcPrintNow(docs) {
+  let box = $('#view > .pbatch'); if (!box) { box = document.createElement('div'); box.className = 'pbatch'; box.setAttribute('aria-hidden', 'true'); $('#view').appendChild(box); }
+  box.innerHTML = docs.join('');
+  box.querySelectorAll('.printdoc').forEach(fitPrint);
+  document.body.classList.add('pr-batch');
+  const off = () => { document.body.classList.remove('pr-batch'); box.innerHTML = ''; window.removeEventListener('afterprint', off); };
+  window.addEventListener('afterprint', off);
+  window.print();
+}
+document.addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'arcYm') { AR.ym = e.target.value; AR.view = null; render(); }
+  else if (id === 'arcType') { AR.type = e.target.value; AR.view = null; render(); }
+  else if (id === 'arcSt') { AR.st = e.target.value; AR.view = null; render(); }
+  else if (id === 'arcAll') { const l = arcList(); if (e.target.checked) l.forEach(r => AR.sel.add(r.id)); else AR.sel.clear(); render(); }
+  else if (e.target.classList?.contains('arcck')) { const x = e.target.dataset.id; if (e.target.checked) AR.sel.add(x); else AR.sel.delete(x); render(); }
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-a]'); if (!t) return; const a = t.dataset.a;
+  if (a === 'arcView') { AR.view = t.dataset.id; render(); setTimeout(() => $('.arcp')?.scrollIntoView({ block: 'nearest' }), 0); }
+  else if (a === 'arcBack') { AR.view = null; render(); }
+  else if (a === 'arcPrint1') arcPrint([t.dataset.id]);
+  else if (a === 'arcPrint') { const l = arcList().map(x => x.id); arcPrint(AR.sel.size ? l.filter(id => AR.sel.has(id)) : l); }
+});
 
 // ---- 組織図（カードを動かす看板の形）
 // 動かした内容はすぐには決まらず「下書き」になる。確定する前に、回っている途中のどの稟議の担当が変わるかを見せる。
@@ -2808,7 +2896,42 @@ function fitPrint(el) {
   el.style.zoom = z < 1 ? String(Math.floor(z * 1000) / 1000) : '';
   el.dataset.fit = z < 1 ? Math.round(z * 100) + '%' : '100%';
 }
+// 印刷の前に、いちど画面で見てもらう（12/3 あがさん）。「印刷する」を押してから印刷の画面を出す
+// 画面のA4は、置き場所の幅に合わせて縮めて、紙1枚がそのまま見えるようにする
+function fitA4() {
+  document.querySelectorAll('.a4wrap .a4, .pvpages .a4').forEach(el => {
+    el.style.zoom = '';
+    const box = el.parentElement; const cs = getComputedStyle(box);
+    const room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const z = Math.min(1, room / el.offsetWidth);
+    if (z < 1) el.style.zoom = String(Math.floor(z * 1000) / 1000);
+  });
+}
+window.addEventListener('resize', () => requestAnimationFrame(fitA4));
+function printPreview(pages, go) {
+  let ov = $('#pvov'); if (!ov) { ov = document.createElement('div'); ov.id = 'pvov'; ov.className = 'pvov'; document.body.appendChild(ov); }
+  ov.innerHTML = `<div class="pvbar"><b>${icon('print')}印刷の前に確かめてください（A4 ${pages.length}枚）</b><span class="sub">印刷の画面で「PDFに保存」を選ぶと、PDFで残せます。</span><span class="sp"></span>
+    <button type="button" class="btn" data-a="pvClose">やめる</button><button type="button" class="btn primary" data-a="pvGo">${icon('print')}印刷する・PDFにする</button></div>
+    <div class="pvpages">${pages.map((h, i) => `<div class="a4"><span class="pvno">${i + 1}／${pages.length}</span>${h.replace(/class="printdoc /, 'class="printdoc onscreen ').replace(/ aria-hidden="true"/, '')}</div>`).join('')}</div>`;
+  ov.querySelectorAll('.printdoc').forEach(fitPrint); fitA4();
+  ov.hidden = false; document.body.classList.add('pv-open');
+  PV_GO = go; ov.querySelector('[data-a=pvGo]').focus();
+}
+let PV_GO = null;
+function pvClose() { const ov = $('#pvov'); if (ov) { ov.hidden = true; ov.innerHTML = ''; } document.body.classList.remove('pv-open'); }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-a=pvGo],[data-a=pvClose]'); if (!t) return;
+  const go = PV_GO; pvClose(); PV_GO = null;
+  if (t.dataset.a === 'pvGo' && go) go();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#pvov') && !$('#pvov').hidden) { pvClose(); PV_GO = null; } });
 function doPrint(kind) {
+  const el = $(kind === 'fax' ? '.printdoc.fax' : kind === 'sum' ? '.printdoc.psum' : '.printdoc.pmain');
+  if (!el) return;
+  fitPrint(el);
+  printPreview([el.outerHTML], () => doPrintNow(kind));
+}
+function doPrintNow(kind) {
   document.body.classList.toggle('pr-fax', kind === 'fax');
   document.body.classList.toggle('pr-sum', kind === 'sum');
   fitPrint($(kind === 'fax' ? '.printdoc.fax' : kind === 'sum' ? '.printdoc.psum' : '.printdoc.pmain'));
