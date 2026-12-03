@@ -2268,3 +2268,8 @@ body.pv-open{overflow:hidden}
   .qcard .ql{display:none}.qcard .qs{display:inline;font-weight:700}
   .qcard.zero .qs{font-weight:400}
 }
+
+/* 全体の一覧：種類のまとまりのボタン（12/3） */
+.allcat{gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.allcat .btn .num{font-weight:400;margin-left:2px}
+.allcat .btn[aria-pressed="true"]{background:var(--key-soft);border-color:var(--key);color:var(--key-active);box-shadow:inset 0 -3px 0 var(--key)}
