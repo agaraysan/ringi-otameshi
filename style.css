@@ -987,7 +987,7 @@ button.pchip:hover{background:var(--key-soft)}
   .tgroup{grid-template-columns:1fr;gap:8px}
   .tgroup .tgh{min-height:0}
   .typeitem{min-height:72px;padding:14px 12px 14px 16px}
-  .favlist{grid-template-columns:1fr 1fr;gap:8px}
+  .favlist{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .favlist .typeitem{min-height:64px;padding:10px 8px 10px 12px}
   .favlist .typeitem .x span{display:none}
   .favlist .typeitem b{font-size:15px}
@@ -1551,7 +1551,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,select:focus
   .sumc{border-radius:12px}
 }
 .cards2>.panel{min-width:0}.cards2 .ph2{flex-wrap:wrap}
-=======
 /* 出張：旅行代理店への手配（12/1） */
 .trip h2 .ic,.trip h2 svg{vertical-align:-3px;margin-right:6px}
 .trip .tsteps{margin:0;padding-left:1.4em;font-size:14px;line-height:1.7;color:var(--fg2)}
@@ -2034,3 +2033,18 @@ body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
 body.pv-open{overflow:hidden}
 @media (max-width:980px){ .pvpages{padding:10px} .pvbar{padding:10px 12px} .pvbar .sub{display:none} }
 @media print{ .pvov{display:none !important} }
+
+/* 上の帯：件数のカードが多い人（所属長・総務など）でも、パソコンの幅（1281〜1600px）で重ならないようにする（12/3） */
+@media (max-width:1600px) and (min-width:761px){
+  .bar{gap:10px}
+  .me .logo > div{display:none}
+  .me .logo{padding-right:8px}
+  .pnow .lg{display:none}.pnow .st{display:inline}
+  .bell .bl{display:none}
+  .bell,.out{white-space:nowrap}
+  .qc{flex:1 1 auto;overflow-x:auto;scrollbar-width:none}
+  .qc::-webkit-scrollbar{display:none}
+  .qc .qcard{flex:none;padding:0 10px 0 6px}
+  .qcard .ql{display:none}.qcard .qs{display:inline;font-weight:700}
+  .qcard.zero .qs{font-weight:400}
+}
