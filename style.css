@@ -1986,6 +1986,188 @@ body.menu-new #nav .hubsub button .nl{flex:1;min-width:0}
 #mSpan{flex:none;width:auto;min-width:6.5em}
 .mqh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 
+/* ---- 受付の日計表（12/3） */
+.nksums .sums{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+.nksums .sumc{min-width:0}
+.nkmoney{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 20px}
+.nkmoney button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 16px;text-align:left;font:inherit;color:inherit;cursor:pointer;min-width:0}
+.nkmoney button:hover{border-color:var(--link)}
+.nkmoney span{font-size:13px;color:var(--fg2)}
+.nkmoney b{font-size:20px;white-space:nowrap}
+.nkbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:0 0 16px}
+.nkbar .tabs{margin:0}
+.nkwin{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--fg2);white-space:nowrap}
+.nkwin select{min-width:11em}
+/* 日の帯 */
+.nkstrip{padding:12px 16px 10px;margin-bottom:16px}
+.nkstriph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:8px}
+.nkstriph b{font-size:16px}
+.nkspc{display:inline-block;width:36px}
+.nklegend{margin-left:auto;display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--fg2)}
+.nklegend span{display:inline-flex;align-items:center;gap:4px}
+.nkdays{display:flex;gap:4px;overflow-x:auto;padding:2px 2px 6px;scroll-behavior:smooth}
+.nkd{flex:1 0 34px;min-width:34px;max-width:52px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0 6px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;color:inherit;cursor:pointer;line-height:1.15}
+.nkd .n{font-size:15px;font-weight:700}
+.nkd .w{font-size:11px;color:var(--fg2)}
+.nkd.w0 .w{color:var(--back)}
+.nkd.w6 .w{color:var(--key)}
+.nkd:hover:not([disabled]){border-color:var(--link)}
+.nkd.cur{border-color:var(--key);box-shadow:0 0 0 2px var(--key) inset;background:var(--turn-bg)}
+.nkd.today .n{text-decoration:underline;text-underline-offset:3px}
+.nkd.closed{background:var(--gray-50)}
+.nkd.closed .n{color:var(--fg2);font-weight:400}
+.nkd[disabled]{opacity:.35;cursor:default}
+i.st{display:inline-block;width:9px;height:9px;border-radius:50%;margin-top:3px}
+i.st.ok{background:var(--ok-mark)}
+i.st.sent{background:#e0a100}
+i.st.back{background:var(--back)}
+i.st.draft{background:#fff;border:2px solid var(--key);width:9px;height:9px;box-sizing:border-box}
+i.st.none{background:#fff;border:1.5px dashed var(--fg2);box-sizing:border-box}
+/* その日の日計表 */
+.nkday .nkdh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.nkday .nkdh h2{margin:0;font-size:20px}
+.nkday > .sub{margin:6px 0 0;color:var(--fg2);font-size:14px}
+.nkcum{margin:6px 0 0;font-size:14px;color:var(--fg2)}
+.nkcum b{color:var(--fg)}
+.nkbacknote,.nkwarnbox{margin:12px 0 0;padding:12px 16px;border-radius:8px;display:flex;gap:10px;font-size:14px;align-items:flex-start}
+.nkbacknote{background:var(--back-bg);color:var(--back)}
+.nkwarnbox{background:var(--wait-bg);color:var(--gray-900);border:1px solid var(--wait-line)}
+.nkwarnbox > .ic{color:var(--wait);flex:none;margin-top:1px}
+.nkwarnbox .btn{padding:0 4px;min-height:0;vertical-align:baseline}
+.nkcols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px;margin-top:4px}
+@media (min-width:1180px){ .nkcols{grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr)} }
+.nkcol{min-width:0}
+.nkcol h3{font-size:16px;margin:20px 0 8px;padding-left:10px;border-left:4px solid var(--link)}
+.nktab{overflow-x:auto}
+.nktab table{width:100%;border-collapse:collapse}
+.nktab th,.nktab td{padding:5px 6px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:middle}
+.nktab thead th{font-size:12px;color:var(--fg2);font-weight:700;text-align:right;white-space:nowrap;background:var(--gray-50)}
+.nktab thead th:first-child{text-align:left}
+.nktab tbody th{text-align:left;font-weight:400;white-space:normal}
+.nktab tbody th b{font-weight:700;font-size:14px}
+.nktab tbody th .sub{display:block;font-size:11px;color:var(--fg2);line-height:1.35}
+.nktab tbody th b,.nktab tbody th .sub{max-width:11.5em}
+.nktab tbody th b{display:block}
+.nktab td{text-align:right}
+.nktab td.t{font-weight:700;white-space:nowrap}
+.nktab tfoot th,.nktab tfoot td{font-weight:700;border-top:2px solid var(--line-strong);border-bottom:0;background:var(--gray-50);white-space:nowrap}
+.nktab tfoot th{text-align:left}
+.nktab input{width:100%;min-width:5em;max-width:8em;text-align:right;padding:5px 8px;font-size:15px;min-height:36px}
+.nktab input.cnt{width:4.6em;min-width:4.6em;max-width:4.6em;padding-left:4px;padding-right:6px}
+.nktab td.n{width:5em}
+.nkcoin th{white-space:nowrap}
+.nkcoin td .u{margin-left:4px;font-size:12px;color:var(--fg2)}
+.nkcoin td:nth-child(2){white-space:nowrap}
+.nkcoin input.cnt{display:inline-block;width:4.6em}
+.nkpay input{max-width:none;text-align:left}
+.nkpay input.num{text-align:right;max-width:8.5em}
+.nkpay td{text-align:left}
+.nkpay td:nth-child(3){text-align:right}
+.nkpay td.x{width:2em}
+.nkpay .nkwarn{display:block;font-size:11px;color:var(--wait)}
+.nkpayadd{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin-top:10px}
+.nkpayadd .f{flex:1 1 260px;margin:0}
+.nkpayadd select{width:100%}
+.nkcalc{width:100%;border-collapse:collapse;margin-bottom:12px}
+.nkcalc th,.nkcalc td{padding:7px 6px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle}
+.nkcalc th{text-align:left;font-weight:400}
+.nkcalc th .sub{display:block;font-size:11px;color:var(--fg2)}
+.nkcalc td{text-align:right;white-space:nowrap}
+.nkcalc tr.sum th,.nkcalc tr.sum td{font-weight:700;background:var(--gray-50)}
+.nkcalc input{width:9em;text-align:right;padding:6px 8px}
+.nkcalc textarea{width:100%;min-width:12em}
+#nkReceRes{margin-top:4px;white-space:normal}
+.nkdiff{font-size:18px;font-weight:700}
+.nkdiffv.good{color:var(--ok)}
+.nkdiffv.bad{color:var(--back)}
+.nkdiffv.muted{color:var(--fg2);font-weight:400}
+/* 下にいつも出る締めの数字と、出す・確かめるボタン */
+.nkfoot{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:20px -24px -24px;padding:10px 24px;background:#fff;border-top:1px solid var(--line-strong);box-shadow:0 -4px 12px rgba(0,0,0,.06);border-radius:0 0 12px 12px}
+.nkfs{display:flex;flex-wrap:wrap;gap:4px 20px}
+.nkfs span{display:flex;flex-direction:column;line-height:1.25}
+.nkfs small{font-size:11px;color:var(--fg2)}
+.nkfs b{font-size:17px}
+.nkfb{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-left:auto}
+.nkfb .f.grow{flex:1 1 240px;margin:0}
+.nkrlink{padding:0 4px}
+/* 月・年の合計 */
+.nkph{flex-wrap:wrap;row-gap:8px}
+.nkph-b{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.nktot{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;padding:8px 24px 16px}
+.nktot > div{border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;min-width:0}
+.nktot span{font-size:12px;color:var(--fg2)}
+.nktot b{font-size:20px;white-space:nowrap}
+.nktot small{font-size:11px;color:var(--fg2)}
+.nktab.wide{padding:0 16px 8px}
+.nkmon td,.nkitems td{white-space:nowrap}
+.nkmon td:nth-child(-n+2){text-align:left}
+.nkmon td .sub{display:block;font-size:11px;color:var(--fg2)}
+.nkmon tr.click{cursor:pointer}
+.nkmon tr.click:hover td{background:var(--turn-bg)}
+.nkmon tr.muted td{color:var(--fg2)}
+.nkmon td.nkempty{text-align:center;white-space:normal}
+.nkitems td:first-child{text-align:left}
+.num.neg,.nkmon .neg,.nkmoney .neg{color:var(--back)}
+.nkdow{display:flex;flex-wrap:wrap;gap:6px 14px}
+.nkdow label{display:flex;align-items:center;gap:4px}
+/* 日計表の紙の形（申請書と同じ printdoc の作りに足す分だけ） */
+.printdoc.nkprint .nkp{border-collapse:collapse;width:100%;margin-bottom:4mm}
+.printdoc.nkprint .nkp th,.printdoc.nkprint .nkp td{border:1px solid #000;padding:1.2mm 2mm;font-size:9.5pt;text-align:right}
+.printdoc.nkprint .nkp th{background:#f2f2f2;font-weight:700;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.printdoc.nkprint .nkp td:first-child{text-align:left}
+.printdoc.nkprint .nkp tr.sum td{font-weight:700;background:#f7f7f7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.printdoc.nkprint .nkp2{display:grid;grid-template-columns:1.4fr 1fr;gap:4mm;align-items:start}
+.printdoc.nkprint .nkpk th{width:30mm}
+.printdoc.nkprint .pstamp{margin-top:-14mm}
+.printdoc.nkmprint .nkp th,.printdoc.nkmprint .nkp td{font-size:8.5pt;padding:.8mm 1.5mm}
+.printdoc.nkmprint .pdtitle{letter-spacing:.2em}
+.printdoc .nkmsub{text-align:center;margin:-2mm 0 4mm;font-size:11pt}
+@media (max-width:1280px) and (min-width:761px){
+  .nkmoney b,.nktot b{font-size:18px}
+  .nkfoot{margin:16px -20px -20px;padding:10px 20px}
+}
+@media (max-width:760px){
+  .nksums .sums{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .nkmoney{grid-template-columns:1fr;gap:8px}
+  .nkmoney button{flex-direction:row;align-items:baseline;justify-content:space-between;padding:8px 14px}
+  .nkmoney b{font-size:17px}
+  .nkstrip{padding:10px 10px 8px}
+  .nklegend{display:none}
+  .nkd{flex:0 0 40px}
+  .nktab th,.nktab td{padding:5px 3px}
+  .nktab input{min-width:4.2em;font-size:16px}
+  .nktab thead th{font-size:11px}
+  .nktot{padding:8px 16px 12px;grid-template-columns:1fr 1fr}
+  .nkday .nkdh h2{font-size:17px}
+  /* 入金・出金の表は、スマホでは1項目を2段（名前／件数・現金・カード）にして横に動かさなくてよいように */
+  .nkio thead{display:none}
+  .nkio tr{display:grid;grid-template-columns:4.2em minmax(0,1fr) minmax(0,1fr);gap:2px 8px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
+  .nkout tr{grid-template-columns:4.2em minmax(0,1fr)}
+  .nkio th,.nkio td{border:0;padding:0;background:none}
+  .nkio tbody th,.nkio tfoot th{grid-column:1/-1}
+  .nkio tbody th b,.nkio tbody th .sub{max-width:none}
+  .nkio td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--fg2);text-align:left;font-weight:400}
+  .nkio td.t{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;align-items:baseline}
+  .nkio td.t::before{display:inline !important}
+  .nkio td.e{display:none}
+  .nkio tfoot tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--gray-50);border-top:2px solid var(--line-strong);border-bottom:0;padding:8px 6px}
+  .nkio tfoot th,.nkio tfoot td{border-top:0 !important}
+  .nkout tfoot tr{grid-template-columns:minmax(0,1fr)}
+  .nkio tfoot td{text-align:left;border:0}
+  .nkio input,.nkio input.cnt{width:100%;max-width:none;min-width:0}
+  .nkpay thead{display:none}
+  .nkpay tr{display:grid;grid-template-columns:minmax(0,1fr) 7.5em 2.2em;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .nkpay td,.nkpay th{border:0;padding:0}
+  .nkpay td:first-child{grid-column:1/-1}
+  .nkpay tfoot tr{grid-template-columns:minmax(0,1fr) auto;background:var(--gray-50);padding:8px 6px}
+  .nkpay tfoot td:last-child{display:none}
+  .nkfoot{bottom:calc(var(--tab-h) + env(safe-area-inset-bottom,0px));margin:16px -16px -16px;padding:8px 16px}
+  .nkfs b{font-size:15px}
+  .nkfb{margin-left:0;width:100%;flex-wrap:nowrap}
+  .nkfb .btn{flex:1 1 0;width:auto;min-width:0;padding-left:8px;padding-right:8px}
+  .nkfb .f.grow{flex:1 1 100%}
+  .nkfb:has(.f.grow){flex-wrap:wrap}
+}
 /* 書類の保管（A4）（12/3） */
 .printdoc .pdtitle small{font-size:13pt;letter-spacing:.1em}
 .printdoc .pdtitle.long{letter-spacing:.15em}

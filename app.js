@@ -243,6 +243,8 @@ async function loadAll() {
     S.mailReact = data.mail_react || []; S.mailGroups = data.mail_groups || []; S.mailFlags = data.mail_flags || []; S.mailDrafts = data.mail_drafts || [];
     // 年末調整（試し）も、今回（12/1）の貼り直しのあとから
     S.nmReady = 'nm_decl' in data; S.nmP = data.nm_periods || []; S.nmD = data.nm_decl || []; S.nmH = data.nm_hist || [];
+    // 受付の日計表（12/3）も、今回の貼り直しのあとから。届くのは付ける・確かめる人だけ
+    S.nkReady = 'nikkei_days' in data; S.nkWins = data.nikkei_windows || []; S.nkItems = data.nikkei_items || []; S.nkDays = data.nikkei_days || []; S.nkLines = data.nikkei_lines || []; S.nkPays = data.nikkei_pays || [];
     S.permF = data.perm_features || []; S.myPerms = Array.isArray(data.my_perms) ? data.my_perms : null; S.permData = data.perm || null;
   } else {
     const res = [];
@@ -258,6 +260,7 @@ async function loadAll() {
     S.hrReady = soft(...HR_TABLES);
     S.dormReady = soft('dorms', 'dorm_rooms', 'dorm_stays', 'dorm_ins');
     S.planReady = false; S.plans = []; S.confirms = [];
+    S.nkReady = false; S.nkWins = []; S.nkItems = []; S.nkDays = []; S.nkLines = []; S.nkPays = [];
     S.mailReady = false; S.mails = []; S.mailTo = []; S.mailFiles = []; S.mailAdmin = false; S.mailReact = []; S.mailGroups = []; S.mailFlags = []; S.mailDrafts = [];
     const bad = res.map((r, i) => r.error ? `${TABLES[i]}：${r.error.code || r.error.status || ''} ${r.error.message || ''}` : null).filter(Boolean);
     if (bad.length) throw new Error(bad.join(' ／ '));
@@ -479,6 +482,7 @@ function navHtml() {
     ${(() => { const its = [can('all') ? b('all', '全体の一覧', 'all') : '', can('types') || can('reset') ? b('admin', '種類と回る順番', 'admin') : '',
       S.flowReady && can('audit') ? b('audit', '監査の記録', 'shield') : '', S.hrReady && can('cards') ? b('cards', 'カードと打刻の端末', 'card') : '',
       nmNav(b, false, true),
+      nkCan() ? b('nikkei', '受付の日計表', 'yen', nkBadge() ? `<span class="badge warn">${nkBadge()}</span>` : '') : '',
       S.dormReady && can('dorm') ? b('dorm', '寮の火災保険', 'home', dormAlertN() ? `<span class="badge warn" title="解約・期限">${dormAlertN()}</span>` : '') : '',
       S.tripReady && can('trip') ? b('agents', '旅行代理店', 'plane') : '',
       S.permReady && can('perm') ? b('perm', '使える機能', 'perm', permDraftN() ? `<span class="badge warn" title="まだ確定していない変更">${permDraftN()}</span>` : '') : ''].join('');
@@ -512,6 +516,7 @@ function hubDefs() {
     { k: 'work', label: '勤務・勤務予定', ic: 'clock', badge: bd(todo, '確かめること'), views: [[S.workReady, 'work', 'わたしの勤務', bd(todo, '確かめること')], [S.workReady && canTeam(), 'team', '部署の勤務表'], [S.flowReady && (S.me.is_soumu || S.me.is_boss), 'ot', '働き方の見張り']] },
     ...(hr ? [{ k: 'hr', label: '手続き', ic: 'user', badge: bd(hr.n, 'やること'), views: hr.views }] : []),
     { k: 'info', label: 'お知らせ・院内', ic: 'mega', badge: bd(bulToRead().length + mailUnreadN(), '読んでほしい・まだ読んでいないメール'), views: [[S.mailReady, 'mail', '院内メール', bd(mailUnreadN(), 'まだ読んでいないメール', 'info')], [S.boardReady, 'board', 'お知らせ', bd(bulToRead().length, '読んでほしい')], [S.boardReady, 'book', '部屋・物の予約'], [S.boardReady, 'docs', '文書'], [S.boardReady, 'ask', '規程の質問']] },
+    { k: 'money', label: '受付の日計表', ic: 'yen', badge: bd(nkBadge(), '確かめる・差し戻し・まだ出していない'), views: [[nkCan(), 'nikkei', '受付の日計表']] },
     { k: 'org', label: '組織図', ic: 'org', views: [[true, 'org', '組織図']] },
     { k: 'admin', label: S.me.is_soumu ? '総務の管理' : '管理', ic: 'admin', views: [[can('all'), 'all', '全体の一覧'], [can('types') || can('reset'), 'admin', '種類と回る順番'], [S.flowReady && can('audit'), 'audit', '監査の記録'],
       [S.hrReady && can('cards'), 'cards', 'カードと打刻の端末'], [S.nmReady && can('nenmatsu'), 'nmAdmin', '年末調整の受付'], [S.dormReady && can('dorm'), 'dorm', '寮の火災保険'], [S.tripReady && can('trip'), 'agents', '旅行代理店'], [S.permReady && can('perm'), 'perm', '使える機能'], [S.mailAdmin, 'mailAdmin', '院内メールの確かめ']] },
@@ -561,7 +566,7 @@ function render() {
 
 // お知らせの行を押したときの行き先（申請・院内のお知らせ）
 const noteAttr = n => n.ringi_id ? `data-open="${n.ringi_id}"` : /^bulletin:\d+$/.test(n.link || '') ? `data-a="goBul" data-b="${n.link.split(':')[1]}"`
-  : /^(hr|contract|license|survey|stress|dorm|nenmatsu|mail):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'card'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
+  : /^(hr|contract|license|survey|stress|dorm|nenmatsu|mail|nikkei):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'card'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
 // ホームに出す「回覧」と「読んでほしいお知らせ」
 // 発注されて、まだ受け取っていない自分の購入（届いたら「受け取った」を押す）
 const toReceive = () => S.flowReady ? S.ringi.filter(r => isMine(r) && r.status === 'ok' && (b => b && b.ordered_on && !b.delivered_on)(buyOf(r.id))) : [];
@@ -2377,7 +2382,7 @@ VIEWS.archive = function () {
   const all = arcAll(), list = arcList(), yms = [...new Set(all.map(x => x.at.slice(0, 7)).filter(Boolean))].sort().reverse();
   const cur = AR.view && list.find(x => x.id === AR.view);
   [...AR.sel].forEach(id => { if (!list.some(x => x.id === id)) AR.sel.delete(id); });
-  const types = S.types.map(t => ['t' + t.id, t.name]).concat(ARC_MORE.map(m => ['x' + m.key, m.name]));
+  const types = S.types.map(t => ['t' + t.id, t.name]).concat(ARC_MORE.filter(m => !m.can || m.can()).map(m => ['x' + m.key, m.name]));   // 見られない人には種類も出さない
   return `${pageHead('書類の保管（A4）', '申請はすべて、申請書の形（印つき）でA4・1枚にできます。印刷の画面で「PDFに保存」を選ぶと、PDFで残せます。', `<button class="btn primary" type="button" data-a="arcPrint" ${AR.sel.size || list.length ? '' : 'disabled'}>${icon('print')}${AR.sel.size ? `選んだ ${AR.sel.size}件を印刷・PDF` : `表示中の ${list.length}件を印刷・PDF`}</button>`)}
   <section class="panel arcf"><div class="row">
     <label class="f"><span class="fl">月（決裁した月・まだなら申請した月）</span><select id="arcYm"><option value="">すべて</option>${yms.map(y => `<option value="${y}" ${AR.ym === y ? 'selected' : ''}>${+y.slice(0, 4)}年${+y.slice(5)}月</option>`).join('')}</select></label>
@@ -4328,7 +4333,7 @@ document.addEventListener('click', async e => {
   if (a === 'goLink') {
     const [k, id] = (d.link || '').split(':');
     const nmOther = k === 'nenmatsu' && +id && can('nenmatsu') && (S.nmD || []).some(x => x.id === +id && x.staff_id !== S.me.id);
-    const v = k === 'nenmatsu' ? (nmOther ? 'nmAdmin' : 'nenmatsu') : { hr: 'hr', contract: 'contracts', license: 'lics', survey: 'survey', stress: 'stress', mail: 'mail', leave: 'work', card: 'work', dorm: 'dorm', wish: 'team' }[k];
+    const v = k === 'nenmatsu' ? (nmOther ? 'nmAdmin' : 'nenmatsu') : { hr: 'hr', contract: 'contracts', license: 'lics', survey: 'survey', stress: 'stress', mail: 'mail', leave: 'work', card: 'work', dorm: 'dorm', wish: 'team', nikkei: 'nikkei' }[k];
     if (!v) return;
     S.notesOpen = false;
     go(v);
@@ -4337,6 +4342,7 @@ document.addEventListener('click', async e => {
     if (k === 'nenmatsu' && +id) { const nd = (S.nmD || []).find(x => x.id === +id); if (nd) NM.year = nd.year; }
     if (nmOther) { NM.open = +id; NM.filter = 'all'; }
     if (k === 'dorm') { DM.form = null; DM.hi = +id; } if (k === 'wish') S.teamDept = +id;
+    if (k === 'nikkei') { const x = S.nkDays.find(y => y.id === +id); if (x) { NK.tab = 'day'; NK.win = x.window_id; NK.ym = x.day.slice(0, 7); NK.sel = { win: x.window_id, day: x.day }; NK.draft = null; } }
     render();
     if (k === 'dorm') setTimeout(() => $(`#dmi${+id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
     if (k === 'wish') setTimeout(() => $('.wishteam')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -5073,6 +5079,523 @@ async function mailAction(a, d) {
   if (a === 'mailAdmBack') { ML.admOpen = null; render(); return true; }
   return false;
 }
+
+// ---------------------------------------------------------------- 受付の日計表（12/3 あがさん）
+// 受付の窓口のその日のお金（入金・出金・支払）を付けて、現金を金種で数えて締める。係が付けて、課長などが確かめて印を押す。
+// 前の日に残した現金が始まりの現金に自動で入り、あるべき現金・過不足・月と年の合計はいつでも自動で出る。
+// その日の分は申請書と同じ形の A4 1枚にして、印刷の前に必ず見本を出す（印刷の画面で「PDFに保存」を選べば、その日の分として残せる）。
+// 確認済みの日は直せない（データの側でも止める）。確かめは古い日から（前の日の残す現金が次の日の始まりになるため）。
+const NK = { tab: 'day', win: null, ym: null, fy: null, cy: null, ymode: 'fy', sel: null, draft: null, backOpen: false, winForm: null };
+const COINS = [10000, 5000, 2000, 1000, 500, 100, 50, 10, 5, 1];
+const coinName = c => c >= 1000 ? `${c / 1000 === 10 ? '1万' : (c / 1000) + '千'}円札` : `${c}円玉`;
+const NKST = { draft: ['line', '書きかけ'], sent: ['wait', '確認待ち'], back: ['back', '差し戻し'], ok: ['ok', '確認済み'] };
+const nkCan = () => S.nkReady && (can('nikkei') || can('nikkei_ok'));
+const nkWins = () => S.nkWins.filter(w => w.active).sort((a, b) => a.sort - b.sort || a.id - b.id);
+const nkWin = id => S.nkWins.find(w => w.id === id);
+const nkDay = (win, day) => S.nkDays.find(d => d.window_id === win && d.day === day);
+const nkLines = id => S.nkLines.filter(l => l.day_id === id);
+const nkPays = id => S.nkPays.filter(p => p.day_id === id).sort((a, b) => a.id - b.id);
+const nkItems = k => S.nkItems.filter(i => i.kind === k).sort((a, b) => a.sort - b.sort || a.id - b.id);
+const yen0 = n => Number(n || 0).toLocaleString('ja-JP');
+const sgn = n => n > 0 ? `＋${yen0(n)}` : n < 0 ? `−${yen0(-n)}` : '0';
+const dayLabel = ymd => `${+ymd.slice(5, 7)}月${+ymd.slice(8)}日（${WDJ[wdOf(ymd)]}）`;
+const isoDow = ymd => wdOf(ymd) || 7;
+const nkMine = d => d && (d.made_by === S.me.id || d.sent_by === S.me.id);
+const nkCanEdit = d => can('nikkei') && (!d || ['draft', 'back'].includes(d.status));
+const nkCanCheck = d => can('nikkei_ok') && d && d.status === 'sent' && !nkMine(d);
+const nkPrevRec = (win, day) => S.nkDays.filter(x => x.window_id === win && x.day < day).sort((a, b) => b.day.localeCompare(a.day))[0];
+// 確かめる番の日計表（古い日から。窓口ごとに、前の日が確認済みのものだけ）
+const nkToCheck = () => !can('nikkei_ok') ? [] : S.nkDays.filter(d => d.status === 'sent' && !nkMine(d)).sort((a, b) => a.day.localeCompare(b.day) || a.window_id - b.window_id);
+const nkBadge = () => !nkCan() ? 0 : nkToCheck().length + (can('nikkei') ? S.nkDays.filter(d => d.status === 'back').length + nkWins().reduce((a, w) => a + nkMissing(w.id).filter(m => !m.rec || m.rec.status === 'draft').length, 0) : 0);
+// 開いている日のうち、昨日までで、まだ出していない日（直近40日）
+function nkMissing(win) {
+  const w = nkWin(win); if (!w) return [];
+  const out = [], since = S.nkDays.filter(x => x.window_id === win).reduce((m, x) => x.day < m ? x.day : m, todayYmd());   // 使い始めた日より前は数えない
+  for (let i = 1; i <= 40; i++) {
+    const d = todayYmd(-i);
+    if (d < since) break;
+    if (!w.open_days.includes(isoDow(d))) continue;
+    const r = nkDay(win, d);
+    if (!r || ['draft', 'back'].includes(r.status)) out.push({ day: d, rec: r });
+  }
+  return out;
+}
+// 合計。確認待ち・差し戻しの日も、いまの数字で入れる（いつでも今の数字を見るため）。書きかけは、入金が入っていれば入れる
+function nkSum(days) {
+  const t = { n: days.length, cash: 0, card: 0, out: 0, pay: 0, diff: 0, dep: 0, items: {}, unok: 0 };
+  days.forEach(d => { t.cash += d.cash_in; t.card += d.card_in; t.out += d.cash_out - d.pay_out; t.pay += d.pay_out; t.diff += d.counted ? d.diff : 0; t.dep += d.deposit; if (d.status !== 'ok') t.unok++;
+    nkLines(d.id).forEach(l => { const x = t.items[l.item_id] || (t.items[l.item_id] = { cnt: 0, cash: 0, card: 0 }); x.cnt += l.cnt; x.cash += l.cash; x.card += l.card; }); });
+  t.inAll = t.cash + t.card;
+  return t;
+}
+const nkDaysIn = (win, from, to) => S.nkDays.filter(d => (win === 'all' || d.window_id === win) && d.day >= from && d.day <= to && (d.status !== 'draft' || d.cash_in + d.card_in + d.cash_out > 0));
+const fyRange = fy => [`${fy}-04-01`, `${fy + 1}-03-31`];
+const ymEnd = ym => addDays(`${ymAdd(ym, 1)}-01`, -1);
+const nkWinName = win => win === 'all' ? 'すべての窓口' : nkWin(win)?.name || '';
+
+// 書きかけを画面に持つ（入れている途中で行を足しても消えないように）
+function nkDraftFrom(win, day) {
+  const d = nkDay(win, day);
+  const lines = {}; if (d) nkLines(d.id).forEach(l => lines[l.item_id] = { cnt: l.cnt, cash: l.cash, card: l.card });
+  return { win, day, id: d?.id || null, lines, coins: { ...(d?.coins || {}) }, pays: d ? nkPays(d.id).map(p => ({ ringi: p.ringi_id, title: p.title, payee: p.payee, amount: p.amount })) : [],
+    deposit: d && d.counted ? d.deposit : null, rece: d?.rece_total ?? null, note: d?.note || '', reason: d?.diff_reason || '' };
+}
+const nkNum = v => { const n = parseInt(toHalf(String(v ?? '')).replace(/[^0-9]/g, ''), 10); return Number.isFinite(n) ? n : 0; };
+const nkNumOrNull = v => String(v ?? '').trim() === '' ? null : nkNum(v);
+// 画面の入力を書きかけに読む
+function nkRead() {
+  const f = $('#nkForm'), D = NK.draft; if (!f || !D) return D;
+  f.querySelectorAll('[data-li]').forEach(el => { const x = D.lines[el.dataset.li] || (D.lines[el.dataset.li] = { cnt: 0, cash: 0, card: 0 }); x[el.dataset.f] = nkNum(el.value); });
+  f.querySelectorAll('[data-coin]').forEach(el => { D.coins[el.dataset.coin] = nkNum(el.value); });
+  f.querySelectorAll('[data-pi]').forEach(el => { const p = D.pays[+el.dataset.pi]; if (p) p[el.dataset.f] = el.dataset.f === 'amount' ? nkNum(el.value) : el.value; });
+  const dep = $('#nkDep'); if (dep) D.deposit = dep.dataset.touched === '1' ? nkNumOrNull(dep.value) : null;
+  const rc = $('#nkRece'); if (rc) D.rece = nkNumOrNull(rc.value);
+  const nt = $('#nkNote'); if (nt) D.note = nt.value;
+  const rs = $('#nkReason'); if (rs) D.reason = rs.value;
+  return D;
+}
+// 計算（データの側と同じ）
+function nkCalc(D) {
+  const w = nkWin(D.win), inIds = new Set(nkItems('in').map(i => i.id));
+  let ci = 0, cd = 0, co = 0, cnt = 0;
+  Object.entries(D.lines).forEach(([id, x]) => { if (inIds.has(+id)) { ci += x.cash; cd += x.card; } else co += x.cash; });
+  const po = D.pays.reduce((a, p) => a + nkNum(p.amount), 0);
+  Object.entries(D.coins).forEach(([c, n]) => cnt += +c * nkNum(n));
+  const prev = nkPrevRec(D.win, D.day);
+  const st = prev && prev.counted ? prev.carry : (w?.fund || 0);
+  const ex = st + ci - co - po;
+  const dep = D.deposit != null ? D.deposit : Math.max(cnt - (w?.fund || 0), 0);
+  return { st, ci, cd, co, po, ex, cnt, diff: cnt - ex, dep, carry: cnt - dep, prev, fund: w?.fund || 0 };
+}
+function nkPaint() {
+  const D = nkRead(); if (!D) return;
+  const c = nkCalc(D);
+  const set = (k, v) => document.querySelectorAll(`[data-nk="${k}"]`).forEach(el => el.textContent = v);
+  set('ci', yen(c.ci)); set('cd', yen(c.cd)); set('in', yen(c.ci + c.cd)); set('co', yen(c.co)); set('po', yen(c.po)); set('st', yen(c.st)); set('ex', yen(c.ex)); set('cnt', yen(c.cnt));
+  set('carry', yen(c.carry)); set('coAll', yen(c.co + c.po));
+  nkItems('in').forEach(i => { const x = D.lines[i.id] || { cash: 0, card: 0 }; set('r' + i.id, yen(x.cash + x.card)); });
+  COINS.forEach(k => set('c' + k, yen(k * nkNum(D.coins[k]))));
+  document.querySelectorAll('.nkdiffv').forEach(el => { el.textContent = c.cnt ? `${sgn(c.diff)}円` : 'まだ数えていません'; el.classList.toggle('muted', !c.cnt); el.classList.toggle('bad', !!(c.cnt && c.diff)); el.classList.toggle('good', !!(c.cnt && !c.diff)); });
+  const rw = $('#nkReasonRow'); if (rw) rw.hidden = !(c.cnt && c.diff);
+  const dep = $('#nkDep'); if (dep && dep.dataset.touched !== '1' && document.activeElement !== dep) dep.value = c.cnt ? yen0(c.dep) : '';
+  const rc = $('#nkReceRes'); if (rc) { const r = D.rece; rc.innerHTML = r == null ? '<span class="muted">入れると、この表の入金の合計と照らし合わせます</span>' : r === c.ci + c.cd ? `<span class="lbl ok sm">${icon('check')}合っています</span>` : `<span class="lbl back sm">この表のほうが ${sgn(c.ci + c.cd - r)}円</span>`; }
+}
+
+VIEWS.nikkei = function () {
+  if (!nkCan()) return VIEWS.home();
+  const wins = nkWins();
+  if (NK.win == null || (NK.win !== 'all' && !nkWin(NK.win))) NK.win = wins[0]?.id ?? null;
+  if (NK.tab === 'day' && NK.win === 'all') NK.win = wins[0]?.id ?? null;
+  if (!NK.ym) NK.ym = todayYmd().slice(0, 7);
+  if (NK.fy == null) NK.fy = curFy();
+  if (NK.cy == null) NK.cy = +todayYmd().slice(0, 4);
+  const wsel = [...(NK.tab !== 'day' ? [['all', 'すべての窓口']] : []), ...wins.map(w => [w.id, w.name])];
+  const chk = nkToCheck(), back = can('nikkei') ? S.nkDays.filter(d => d.status === 'back') : [];
+  const miss = can('nikkei') ? wins.flatMap(w => nkMissing(w.id).filter(m => !m.rec || m.rec.status === 'draft').map(m => ({ ...m, win: w.id }))) : [];
+  const ym = todayYmd().slice(0, 7), mt = nkSum(nkDaysIn('all', `${ym}-01`, ymEnd(ym))), [f0, f1] = fyRange(curFy()), yt = nkSum(nkDaysIn('all', f0, f1));
+  const head = pageHead('受付の日計表', '受付の窓口のお金を、毎日締める表です。入れると、残高・現金の過不足・月と年の合計が自動で出ます。',
+    can('nikkei') && wins.length ? `<button class="btn primary" type="button" data-a="nkToday">${icon('new')}今日の日計表を付ける</button>` : '');
+  const tiles = summary([['stamp', 'turn', can('nikkei_ok') ? '確認待ち（あなたの番）' : '確認待ち', can('nikkei_ok') ? chk.length : S.nkDays.filter(d => d.status === 'sent').length, 'data-a="nkGoList"'],
+    ['undo', 'back', '差し戻し', S.nkDays.filter(d => d.status === 'back').length, 'data-a="nkGoList"'], ['warn', 'wait', 'まだ出していない日', miss.length, 'data-a="nkGoList"', '日']]);
+  const money = `<div class="nkmoney"><button type="button" data-a="nkTab" data-t="month"><span>${+ym.slice(5)}月の入金（すべての窓口）</span><b class="num">${yen(mt.inAll)}</b></button>
+    <button type="button" data-a="nkTab" data-t="year"><span>${curFy()}年度の入金（4月から）</span><b class="num">${yen(yt.inAll)}</b></button>
+    <button type="button" data-a="nkTab" data-t="month"><span>${+ym.slice(5)}月の過不足</span><b class="num ${mt.diff ? 'neg' : ''}">${sgn(mt.diff)}円</b></button></div>`;
+  const todoList = [...chk.map((d, i) => ({ d, t: i === 0 || chk[i - 1].window_id !== d.window_id ? '確かめて印を押す' : '確かめて印を押す（前の日のあとで）', c: 'wait' })),
+    ...back.map(d => ({ d, t: `差し戻し：${d.back_note}`, c: 'back' })),
+    ...miss.slice(0, 8).map(m => ({ m, t: m.rec ? '書きかけのままです' : 'まだ付けていません', c: 'line' }))];
+  const todo = todoList.length ? `<section class="panel flush" id="nkTodo"><div class="panel-h"><h2>やること（${todoList.length}件）</h2></div><ul class="mini">${todoList.map(x => { const win = x.d ? x.d.window_id : x.m.win, day = x.d ? x.d.day : x.m.day;
+    return `<li class="click" data-a="nkOpen" data-win="${win}" data-day="${day}"><span class="tdi">${icon('yen')}</span><div class="x"><b>${esc(nkWin(win)?.name || '')}　${dayLabel(day)}</b><span>${esc(x.t)}</span></div><span class="lbl ${x.c} sm">${x.d ? NKST[x.d.status][1] : x.m.rec ? '書きかけ' : 'まだ'}</span>${icon('chevr')}</li>`; }).join('')}</ul></section>` : '';
+  const body = NK.tab === 'month' ? nkMonthView() : NK.tab === 'year' ? nkYearView() : nkDayView();
+  return `${head}<div class="nksums">${tiles}</div>${money}${todo}
+    <div class="nkbar">${tabs([['day', '日ごと'], ['month', '月の合計'], ['year', '年の合計']], NK.tab, 'data-nkt')}
+      <label class="nkwin"><span>窓口</span><select id="nkWinSel">${wsel.map(([v, l]) => `<option value="${v}" ${String(v) === String(NK.win) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      ${can('nikkei_ok') ? `<button class="btn sm text" type="button" data-a="nkWinNew">${icon('admin')}窓口と準備金</button>` : ''}</div>
+    ${nkWinForm()}
+    ${body}`;
+};
+
+// ---- 日ごと：月の日の帯（上）と、選んだ日の日計表
+// 開いたときに出す日：自分の番のもの（確かめる・差し戻し・まだの日）の古いもの、なければ今日
+function nkDefaultDay(win) {
+  const w = nkWin(win), today = todayYmd();
+  const c = nkToCheck().find(d => d.window_id === win); if (c) return c.day;
+  if (can('nikkei')) {
+    const b = S.nkDays.filter(d => d.window_id === win && d.status === 'back').sort((a, b) => a.day.localeCompare(b.day))[0]; if (b) return b.day;
+    const m = nkMissing(win).filter(x => !x.rec || x.rec.status === 'draft').map(x => x.day).sort()[0]; if (m) return m;
+  }
+  if (w && (w.open_days.includes(isoDow(today)) || nkDay(win, today))) return today;
+  return S.nkDays.filter(d => d.window_id === win).map(d => d.day).sort().pop() || today;
+}
+function nkDayView() {
+  const win = NK.win; if (win == null) return `<section class="panel">${emptyArt('窓口がまだありません', can('nikkei_ok') ? '「窓口と準備金」から足してください' : '')}</section>`;
+  if (!NK.sel || NK.sel.win !== win) { const d = nkDefaultDay(win); NK.sel = { win, day: d }; NK.ym = d.slice(0, 7); }
+  const w = nkWin(win), ym = NK.ym, first = `${ym}-01`, last = ymEnd(ym), today = todayYmd(), sel = NK.sel.day;
+  const cells = [];
+  for (let d = first; d <= last; d = addDays(d, 1)) {
+    const r = nkDay(win, d), open = w.open_days.includes(isoDow(d)), fut = d > today;
+    const st = r ? r.status : fut || !open ? '' : 'none';
+    cells.push(`<button type="button" class="nkd ${sel === d ? 'cur' : ''} ${!open && !r ? 'closed' : ''} ${d === today ? 'today' : ''} w${wdOf(d)}" ${fut ? 'disabled' : `data-a="nkOpen" data-win="${win}" data-day="${d}"`}
+      aria-label="${dayLabel(d)}${r ? ' ' + NKST[r.status][1] : open && !fut ? ' まだ' : ''}"${sel === d ? ' aria-current="date"' : ''}><span class="n">${+d.slice(8)}</span><span class="w">${WDJ[wdOf(d)]}</span><i class="st ${st}"></i></button>`);
+  }
+  const strip = `<section class="panel nkstrip"><div class="nkstriph"><button class="btn sm text" type="button" data-a="nkYm" data-n="-1" aria-label="前の月">${icon('back')}</button><b>${monthLabel(ym)}</b>${ym < today.slice(0, 7) ? `<button class="btn sm text" type="button" data-a="nkYm" data-n="1" aria-label="次の月">${icon('chevr')}</button>` : '<span class="nkspc"></span>'}
+    <span class="nklegend"><span><i class="st ok"></i>確認済み</span><span><i class="st sent"></i>確認待ち</span><span><i class="st back"></i>差し戻し</span><span><i class="st draft"></i>書きかけ</span><span><i class="st none"></i>まだ</span></span></div>
+    <div class="nkdays" id="nkDays">${cells.join('')}</div></section>`;
+  return `${strip}${sel.slice(0, 7) === ym ? nkDayPanel(win, sel) : `<section class="panel">${emptyArt('上の帯から日を選んでください')}</section>`}`;
+}
+
+function nkDayPanel(win, day) {
+  const d = nkDay(win, day), w = nkWin(win), edit = nkCanEdit(d);
+  const stamp = d ? d.status + d.sent_at + d.back_at + d.start_cash : 'new';
+  if (!NK.draft || NK.draft.win !== win || NK.draft.day !== day || NK.draft.id !== (d?.id || null) || NK.draft.stamp !== stamp) { NK.draft = nkDraftFrom(win, day); NK.draft.stamp = stamp; }
+  const D = NK.draft, c = nkCalc(D);
+  const st = d ? `<span class="lbl ${NKST[d.status][0]}">${NKST[d.status][1]}</span>` : '<span class="lbl line">まだ付けていません</span>';
+  const prevD = addDays(day, -1), nextD = addDays(day, 1);
+  const who = d ? [d.sent_by ? `付けた人：${esc(P(d.sent_by).name)}（${fmtAt(d.sent_at)}）` : d.made_by ? `付けている人：${esc(P(d.made_by).name)}` : '',
+    d.ok_by ? `確かめた人：${esc(P(d.ok_by).name)}（${fmtAt(d.ok_at)}）` : ''].filter(Boolean).join('　') : '';
+  const fmt = v => v ? yen0(v) : '';
+  const inp = (attrs, v, ro, cls = '') => ro ? `<span class="num ${cls}">${v ? yen0(v) : '<span class="muted">0</span>'}</span>` : `<input class="num ${cls}" inputmode="numeric" autocomplete="off" enterkeyhint="next" ${attrs} value="${fmt(v)}" placeholder="0">`;
+  const inRows = nkItems('in').map(i => { const x = D.lines[i.id] || { cnt: 0, cash: 0, card: 0 };
+    return `<tr><th><b>${esc(i.name)}</b>${i.hint ? `<span class="sub">${esc(i.hint)}</span>` : ''}</th><td class="n" data-l="件数">${inp(`data-li="${i.id}" data-f="cnt" aria-label="${esc(i.name)}の件数"`, x.cnt, !edit, 'cnt')}</td>
+      <td data-l="現金">${inp(`data-li="${i.id}" data-f="cash" aria-label="${esc(i.name)}の現金"`, x.cash, !edit)}</td><td data-l="カード等">${inp(`data-li="${i.id}" data-f="card" aria-label="${esc(i.name)}のカード・電子マネー"`, x.card, !edit)}</td><td class="t num" data-l="計" data-nk="r${i.id}">${yen(x.cash + x.card)}</td></tr>`; }).join('');
+  const outRows = nkItems('out').map(i => { const x = D.lines[i.id] || { cnt: 0, cash: 0 };
+    return `<tr><th><b>${esc(i.name)}</b>${i.hint ? `<span class="sub">${esc(i.hint)}</span>` : ''}</th><td class="n" data-l="件数">${inp(`data-li="${i.id}" data-f="cnt" aria-label="${esc(i.name)}の件数"`, x.cnt, !edit, 'cnt')}</td><td data-l="現金">${inp(`data-li="${i.id}" data-f="cash" aria-label="${esc(i.name)}の現金"`, x.cash, !edit)}</td></tr>`; }).join('');
+  // 支払：決裁済みのお金・購入の申請から選ぶ（まだどこでも払っていないもの）
+  const paidR = new Set(S.nkPays.filter(p => p.ringi_id && p.day_id !== D.id).map(p => p.ringi_id));
+  D.pays.forEach(p => p.ringi && paidR.add(p.ringi));
+  const cand = S.ringi.filter(r => r.status === 'ok' && T(r.type_id)?.grp === 'お金・購入' && r.amount != null && !paidR.has(r.id) && !(buyOf(r.id)?.paid_on)).sort((a, b) => b.id - a.id);
+  const payRows = D.pays.map((p, i) => `<tr><td>${p.ringi ? `<button type="button" class="btn sm text nkrlink" data-open="${p.ringi}" title="申請を開く">${no(R(p.ringi) || { id: p.ringi })}</button> ` : ''}${edit && !p.ringi ? `<input data-pi="${i}" data-f="title" value="${esc(p.title)}" placeholder="何を買ったか（例：郵便切手）" aria-label="支払の中身" enterkeyhint="next">` : `<b>${esc(p.title)}</b>`}</td>
+    <td>${edit ? `<input data-pi="${i}" data-f="payee" value="${esc(p.payee || '')}" placeholder="払った先" aria-label="払った先" enterkeyhint="next">` : esc(p.payee || '')}</td>
+    <td>${edit ? `<input class="num" inputmode="numeric" data-pi="${i}" data-f="amount" value="${fmt(p.amount)}" placeholder="0" aria-label="支払の金額" enterkeyhint="next">` : `<span class="num">${yen0(p.amount)}</span>`}${p.ringi && R(p.ringi) && num(R(p.ringi).amount) !== nkNum(p.amount) ? `<span class="sub nkwarn">申請は${yen(R(p.ringi).amount)}</span>` : ''}</td>
+    <td class="x">${edit ? `<button class="btn sm text" type="button" data-a="nkPayDel" data-i="${i}" aria-label="この支払を外す">${icon('x')}</button>` : ''}</td></tr>`).join('');
+  const coinRows = COINS.map(k => `<tr><th>${coinName(k)}</th><td>${inp(`data-coin="${k}" aria-label="${coinName(k)}の枚数"`, nkNum(D.coins[k]), !edit, 'cnt')}<span class="u">枚</span></td><td class="t num" data-nk="c${k}">${yen(k * nkNum(D.coins[k]))}</td></tr>`).join('');
+  // 気をつけること：前の日がまだ締まっていない・前の開いている日の日計表がない
+  const warns = [];
+  if (edit) {
+    const pv = c.prev;
+    if (pv && ['draft', 'back'].includes(pv.status)) warns.push(`前の日（${dayLabel(pv.day)}）の日計表が、まだ${pv.status === 'draft' ? '書きかけ' : '差し戻しのまま'}です。${pv.counted ? '' : '始まりの現金は、仮に準備金で計算しています。'}出すのは、前の日を出してからです。<button type="button" class="btn sm text" data-a="nkOpen" data-win="${win}" data-day="${pv.day}">前の日を開く</button>`);
+    let g = addDays(day, -1), k = 0; while (k < 14 && !w.open_days.includes(isoDow(g))) { g = addDays(g, -1); k++; }
+    if (k < 14 && (!pv || pv.day < g) && S.nkDays.some(x => x.window_id === win && x.day < g)) warns.push(`前の開いている日（${dayLabel(g)}）の日計表がありません。休みの日でなければ、先に付けてください。<button type="button" class="btn sm text" data-a="nkOpen" data-win="${win}" data-day="${g}">その日を開く</button>`);
+  }
+  if (nkCanCheck(d)) { const pv = S.nkDays.filter(x => x.window_id === win && x.day < day && x.status !== 'ok').sort((a, b) => b.day.localeCompare(a.day))[0];
+    if (pv) warns.push(`前の日（${dayLabel(pv.day)}）がまだ確認済みではありません。確かめは古い日からです。<button type="button" class="btn sm text" data-a="nkOpen" data-win="${win}" data-day="${pv.day}">前の日を開く</button>`); }
+  const lockNote = !d ? '' : d.status === 'sent' ? (nkMine(d) || !can('nikkei_ok') ? '確認待ちです。直すときは、確かめる人に差し戻してもらってください。' : '') : d.status === 'ok' ? '確認済みなので、直せません（記録として残ります）。' : '';
+  const dayTotals = (() => { const m = nkSum(nkDaysIn(win, `${day.slice(0, 7)}-01`, day)), [f0] = fyRange(fyOf(day)), y = nkSum(nkDaysIn(win, f0, day));
+    return `<p class="nkcum">この日までの入金（${esc(w.name)}）：<b>${+day.slice(5, 7)}月 ${yen(m.inAll)}</b>（${m.n}日）　<b>${fyOf(day)}年度 ${yen(y.inAll)}</b>（${y.n}日）</p>`; })();
+  const diffTxt = c.cnt ? `${sgn(c.diff)}円` : 'まだ数えていません', diffCls = !c.cnt ? 'muted' : c.diff ? 'bad' : 'good';
+  const chkBar = nkCanCheck(d) ? (NK.backOpen ? `<label class="f grow"><span class="fl">差し戻す理由</span><input id="nkBackNote" placeholder="例：文書料の件数を確かめてください"></label><button class="btn" type="button" data-a="nkBackCancel">やめる</button><button class="btn danger" type="button" data-a="nkBack">${icon('undo')}差し戻す</button>`
+    : `<button class="btn" type="button" data-a="nkBackOpen">${icon('undo')}差し戻す</button><button class="btn primary" type="button" data-a="nkOk">${icon('stamp')}確かめて印を押す</button>`) : '';
+  return `<section class="panel nkday" id="nkDayP">
+    <div class="nkdh"><button class="btn sm text" type="button" data-a="nkOpen" data-win="${win}" data-day="${prevD}" aria-label="前の日">${icon('back')}</button>
+      <h2>${esc(w.name)}　${dayLabel(day)}の日計表</h2>${day < todayYmd() ? `<button class="btn sm text" type="button" data-a="nkOpen" data-win="${win}" data-day="${nextD}" aria-label="次の日">${icon('chevr')}</button>` : ''}${st}<span class="sp"></span>
+      ${d && d.status !== 'draft' ? `<button class="btn sm" type="button" data-a="nkPrint">${icon('print')}A4で見る・印刷・PDF</button>` : ''}</div>
+    ${who ? `<p class="sub">${who}</p>` : ''}
+    ${dayTotals}
+    ${d && d.status === 'back' ? `<div class="nkbacknote">${icon('undo')}<div><b>差し戻されました（${d.back_by ? esc(P(d.back_by).name) + '・' : ''}${fmtAt(d.back_at)}）</b><br>${esc(d.back_note)}</div></div>` : ''}
+    ${warns.map(x => `<div class="nkwarnbox">${icon('warn')}<div>${x}</div></div>`).join('')}
+    ${lockNote ? `<p class="hint">${lockNote}</p>` : ''}
+    ${can('nikkei_ok') && d && d.status === 'sent' && nkMine(d) ? '<p class="hint">自分で付けた日計表は、自分では確かめられません（ほかの確かめる人にお願いしてください）。</p>' : ''}
+    <form id="nkForm" class="nkform" autocomplete="off" novalidate>
+      <div class="nkcols">
+        <div class="nkcol">
+          <h3>入金</h3>
+          <div class="nktab"><table class="nkio nkin"><thead><tr><th>項目</th><th>件数</th><th>現金</th><th>カード・電子マネー</th><th>計</th></tr></thead><tbody>${inRows}</tbody>
+            <tfoot><tr><th>入金の合計</th><td class="e"></td><td class="num" data-l="現金" data-nk="ci">${yen(c.ci)}</td><td class="num" data-l="カード等" data-nk="cd">${yen(c.cd)}</td><td class="t num" data-l="計" data-nk="in">${yen(c.ci + c.cd)}</td></tr></tfoot></table></div>
+          <h3>出金（窓口の現金から）</h3>
+          <div class="nktab"><table class="nkio nkout"><thead><tr><th>項目</th><th>件数</th><th>現金</th></tr></thead><tbody>${outRows}</tbody>
+            <tfoot><tr><th>出金の合計</th><td class="e"></td><td class="num" data-nk="co">${yen(c.co)}</td></tr></tfoot></table></div>
+          <h3>支払（物品購入など）</h3>
+          ${D.pays.length ? `<div class="nktab"><table class="nkpay"><thead><tr><th>中身</th><th>払った先</th><th>金額</th><th></th></tr></thead><tbody>${payRows}</tbody>
+            <tfoot><tr><th colspan="2">支払の合計</th><td class="num" data-nk="po">${yen(c.po)}</td><td></td></tr></tfoot></table></div>` : `<p class="sub">この日の支払はありません。</p>`}
+          ${edit ? `<div class="nkpayadd"><label class="f"><span class="fl">決裁済みの申請から選ぶ（${cand.length}件）</span><select id="nkPayPick"><option value="">選ぶ</option>${cand.map(r => `<option value="${r.id}">${esc(no(r))} ${esc(r.title)}（${yen(r.amount)}・${esc(P(r.owner_id).name)}）</option>`).join('')}</select></label>
+            <button class="btn sm" type="button" data-a="nkPayAdd">${icon('new')}申請なしで足す</button></div>
+            <p class="small muted">申請から選ぶと、中身・金額・購入先が入ります。確かめの印が押されると、その申請の「購入の進み」も支払済みになります（二重に付けなくてよい）。</p>` : ''}
+        </div>
+        <div class="nkcol">
+          <h3>現金を数える（金種）</h3>
+          <div class="nktab"><table class="nkcoin"><tbody>${coinRows}</tbody><tfoot><tr><th>数えた現金</th><td></td><td class="t num" data-nk="cnt">${yen(c.cnt)}</td></tr></tfoot></table></div>
+          <h3>締め</h3>
+          <table class="nkcalc">
+            <tr><th>始まりの現金<span class="sub">${c.prev && c.prev.counted ? `${md(c.prev.day)}に残した現金` : `つり銭準備金`}</span></th><td class="num" data-nk="st">${yen(c.st)}</td></tr>
+            <tr><th>＋ 現金の入金</th><td class="num" data-nk="ci">${yen(c.ci)}</td></tr>
+            <tr><th>− 出金と支払</th><td class="num" data-nk="coAll">${yen(c.co + c.po)}</td></tr>
+            <tr class="sum"><th>＝ あるべき現金</th><td class="num" data-nk="ex">${yen(c.ex)}</td></tr>
+            <tr><th>数えた現金</th><td class="num" data-nk="cnt">${yen(c.cnt)}</td></tr>
+            <tr class="sum"><th>過不足<span class="sub">数えた − あるべき</span></th><td><span class="num nkdiff nkdiffv ${diffCls}">${diffTxt}</span></td></tr>
+            <tr id="nkReasonRow" ${c.cnt && c.diff ? '' : 'hidden'}><th>過不足の理由<span class="sub">ないと出せません</span></th><td>${edit ? `<textarea id="nkReason" rows="2" placeholder="例：おつりの渡しまちがいと思われます">${esc(D.reason)}</textarea>` : esc(D.reason)}</td></tr>
+            <tr><th>銀行へ預ける額<span class="sub">ふつうは 数えた − 準備金（${yen(c.fund)}）</span></th><td>${edit ? `<input id="nkDep" class="num" inputmode="numeric" enterkeyhint="next" value="${c.cnt ? yen0(c.dep) : ''}" ${D.deposit != null ? 'data-touched="1"' : ''}>` : `<span class="num">${yen(d?.deposit)}</span>`}</td></tr>
+            <tr><th>次の日に残す現金</th><td class="num" data-nk="carry">${yen(c.carry)}</td></tr>
+            <tr><th>会計のシステムの入金の合計<span class="sub">照らし合わせ（なくてもよい）</span></th><td>${edit ? `<input id="nkRece" class="num" inputmode="numeric" enterkeyhint="next" value="${D.rece != null ? yen0(D.rece) : ''}" placeholder="レセコンの日計の数字">` : D.rece != null ? `<span class="num">${yen(D.rece)}</span>` : '<span class="muted">なし</span>'}<div id="nkReceRes"></div></td></tr>
+          </table>
+          <label class="f"><span class="fl">メモ<span class="opt">なくてもよい</span></span>${edit ? `<input id="nkNote" value="${esc(D.note)}" enterkeyhint="done">` : `<span>${esc(D.note) || '<span class="muted">なし</span>'}</span>`}</label>
+        </div>
+      </div>
+      ${edit || chkBar ? `<div class="nkfoot"><div class="nkfs"><span><small>あるべき現金</small><b class="num" data-nk="ex">${yen(c.ex)}</b></span><span><small>数えた現金</small><b class="num" data-nk="cnt">${yen(c.cnt)}</b></span><span><small>過不足</small><b class="num nkdiffv ${diffCls}">${diffTxt}</b></span></div>
+        <div class="nkfb">${edit ? `<button class="btn" type="button" data-a="nkSave">書きかけで残す</button><button class="btn primary" type="submit">${icon('send')}確かめてもらう</button>` : chkBar}</div></div>` : ''}
+    </form>
+  </section>`;
+}
+
+// ---- 紙の形（その日の日計表を A4 1枚。申請書と同じ作り：右上に番号と日付、題、印の欄、表）
+function nkPrintDoc(d) {
+  const w = nkWin(d.window_id), lines = nkLines(d.id), pays = nkPays(d.id);
+  const L = id => lines.find(l => l.item_id === id) || { cnt: 0, cash: 0, card: 0 };
+  const hk = (id, at) => id ? `<div class="hanko"><span class="n">${esc(P(id).name.split(' ')[0])}</span><span class="d">${fmtDay(at)}</span></div>` : '';
+  const cell = (label, stamp, who) => `<td><div class="ph">${label}</div><div class="pb">${stamp}</div><div class="pw">${who}</div></td>`;
+  const m = nkSum(nkDaysIn(d.window_id, `${d.day.slice(0, 7)}-01`, d.day)), [f0] = fyRange(fyOf(d.day)), y = nkSum(nkDaysIn(d.window_id, f0, d.day));
+  const ins = nkItems('in'), outs = nkItems('out');
+  const coins = COINS.filter(k => nkNum(d.coins[k]));
+  return `<div class="printdoc pmain nkprint">
+    <div class="pdtop"><div class="pdno">${esc(w.name)}<br>${d.day.replace(/-/g, '/')}（${WDJ[wdOf(d.day)]}）</div></div>
+    <div class="pdtitle">日 計 表</div>
+    <table class="pstamp" style="--cw:24mm"><tr>${cell('確認', hk(d.ok_by, d.ok_at), d.ok_by ? esc(P(d.ok_by).name) : '')}${cell('担当', hk(d.sent_by, d.sent_at), d.sent_by ? esc(P(d.sent_by).name) : '')}</tr></table>
+    <table class="nkp"><thead><tr><th>入金</th><th>件数</th><th>現金</th><th>カード等</th><th>計</th></tr></thead><tbody>
+      ${ins.map(i => { const x = L(i.id); return `<tr><td>${esc(i.name)}</td><td>${x.cnt || ''}</td><td>${x.cash ? yen0(x.cash) : ''}</td><td>${x.card ? yen0(x.card) : ''}</td><td>${x.cash + x.card ? yen0(x.cash + x.card) : ''}</td></tr>`; }).join('')}
+      <tr class="sum"><td>入金の合計</td><td></td><td>${yen0(d.cash_in)}</td><td>${yen0(d.card_in)}</td><td>${yen0(d.cash_in + d.card_in)}</td></tr></tbody></table>
+    <div class="nkp2">
+      <table class="nkp"><thead><tr><th>出金・支払</th><th>件数</th><th>金額</th></tr></thead><tbody>
+        ${outs.map(i => { const x = L(i.id); return `<tr><td>${esc(i.name)}</td><td>${x.cnt || ''}</td><td>${x.cash ? yen0(x.cash) : ''}</td></tr>`; }).join('')}
+        ${pays.map(p => `<tr><td>支払：${esc(p.title)}${p.ringi_id ? `（${esc(no(R(p.ringi_id) || { id: p.ringi_id }))}）` : ''}${p.payee ? `<br><small>${esc(p.payee)}</small>` : ''}</td><td>1</td><td>${yen0(p.amount)}</td></tr>`).join('')}
+        <tr class="sum"><td>出金・支払の合計</td><td></td><td>${yen0(d.cash_out)}</td></tr></tbody></table>
+      <table class="nkp"><thead><tr><th>金種</th><th>枚数</th><th>金額</th></tr></thead><tbody>
+        ${coins.map(k => `<tr><td>${coinName(k)}</td><td>${nkNum(d.coins[k])}</td><td>${yen0(k * nkNum(d.coins[k]))}</td></tr>`).join('')}
+        <tr class="sum"><td>数えた現金</td><td></td><td>${yen0(d.counted)}</td></tr></tbody></table>
+    </div>
+    <table class="pkv nkpk">
+      <tr><th>前の日からの現金</th><td>${yen(d.start_cash)}</td><th>あるべき現金</th><td>${yen(d.expected)}</td></tr>
+      <tr><th>数えた現金</th><td>${yen(d.counted)}</td><th>過不足</th><td><b>${sgn(d.diff)}円</b>${d.diff_reason ? `<br><small>${esc(d.diff_reason)}</small>` : ''}</td></tr>
+      <tr><th>銀行へ預ける額</th><td>${yen(d.deposit)}</td><th>次の日に残す現金</th><td>${yen(d.carry)}</td></tr>
+      <tr><th>会計のシステムとの照合</th><td colspan="3">${d.rece_total == null ? 'なし' : d.rece_total === d.cash_in + d.card_in ? `合っている（${yen(d.rece_total)}）` : `${sgn(d.cash_in + d.card_in - d.rece_total)}円ちがう（システム ${yen(d.rece_total)}）`}</td></tr>
+      <tr><th>この日までの入金</th><td colspan="3">${+d.day.slice(5, 7)}月 ${yen(m.inAll)}（${m.n}日）　${fyOf(d.day)}年度 ${yen(y.inAll)}（${y.n}日）</td></tr>
+      ${d.note ? `<tr><th>メモ</th><td colspan="3">${esc(d.note)}</td></tr>` : ''}
+    </table>
+    <p class="pfoot">受付の日計表（お試し版）から印刷　${new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}　${d.status === 'ok' ? '確認済み' : '※まだ確認されていません'}　※架空のデータです</p>
+  </div>`;
+}
+// 月のまとめの紙（A4 1枚）
+function nkMonthDoc(win, ym) {
+  const days = nkDaysIn(win, `${ym}-01`, ymEnd(ym)).sort((a, b) => a.day.localeCompare(b.day) || a.window_id - b.window_id), t = nkSum(days), all = win === 'all';
+  return `<div class="printdoc pmain nkprint nkmprint">
+    <div class="pdtop"><div class="pdno">${esc(nkWinName(win))}<br>${ym.replace('-', '/')}</div></div>
+    <div class="pdtitle">日計表（月のまとめ）</div><p class="nkmsub">${monthLabel(ym)}　${esc(nkWinName(win))}</p>
+    <table class="nkp"><thead><tr><th>日</th><th>入金（現金）</th><th>入金（カード等）</th><th>入金の計</th><th>出金</th><th>支払</th><th>過不足</th><th>預けた額</th><th>確認</th></tr></thead>
+    <tbody>${days.map(d => `<tr><td>${md(d.day)}（${WDJ[wdOf(d.day)]}）${all ? ` ${esc(nkWin(d.window_id)?.name || '')}` : ''}</td><td>${yen0(d.cash_in)}</td><td>${yen0(d.card_in)}</td><td>${yen0(d.cash_in + d.card_in)}</td><td>${yen0(d.cash_out - d.pay_out)}</td><td>${yen0(d.pay_out)}</td><td>${d.counted ? sgn(d.diff) : ''}</td><td>${yen0(d.deposit)}</td><td>${d.ok_by ? esc(P(d.ok_by).name.split(' ')[0]) : NKST[d.status][1]}</td></tr>`).join('')}
+    <tr class="sum"><td>合計（${t.n}日）</td><td>${yen0(t.cash)}</td><td>${yen0(t.card)}</td><td>${yen0(t.inAll)}</td><td>${yen0(t.out)}</td><td>${yen0(t.pay)}</td><td>${sgn(t.diff)}</td><td>${yen0(t.dep)}</td><td>${t.unok ? `未確認${t.unok}` : ''}</td></tr></tbody></table>
+    <p class="pfoot">受付の日計表（お試し版）から印刷　${new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}　※架空のデータです</p></div>`;
+}
+
+// ---- 月の合計
+function nkMonthView() {
+  const win = NK.win, ym = NK.ym, today = todayYmd();
+  const days = nkDaysIn(win, `${ym}-01`, ymEnd(ym)).sort((a, b) => a.day.localeCompare(b.day) || a.window_id - b.window_id);
+  const t = nkSum(days), all = win === 'all', okN = days.filter(d => d.status === 'ok').length;
+  const row = d => `<tr class="click" data-a="nkOpen" data-win="${d.window_id}" data-day="${d.day}"><td class="nowrap">${dayLabel(d.day)}${all ? `<span class="sub">${esc(nkWin(d.window_id)?.name || '')}</span>` : ''}</td><td><span class="lbl ${NKST[d.status][0]} sm">${NKST[d.status][1]}</span></td>
+    <td class="num">${yen0(d.cash_in)}</td><td class="num">${yen0(d.card_in)}</td><td class="num"><b>${yen0(d.cash_in + d.card_in)}</b></td><td class="num">${yen0(d.cash_out - d.pay_out)}</td><td class="num">${yen0(d.pay_out)}</td>
+    <td class="num ${d.counted && d.diff ? 'neg' : ''}">${d.counted ? sgn(d.diff) : ''}</td><td class="num">${yen0(d.deposit)}</td><td>${d.sent_by ? esc(P(d.sent_by).name) : ''}</td><td>${d.ok_by ? esc(P(d.ok_by).name) : ''}</td></tr>`;
+  return `<section class="panel flush"><div class="panel-h nkph"><button class="btn sm text" type="button" data-a="nkYm" data-n="-1" aria-label="前の月">${icon('back')}</button><h2>${monthLabel(ym)}の合計（${esc(nkWinName(win))}）</h2>${ym < today.slice(0, 7) ? `<button class="btn sm text" type="button" data-a="nkYm" data-n="1" aria-label="次の月">${icon('chevr')}</button>` : ''}<span class="sp"></span>
+      <div class="nkph-b"><button class="btn sm" type="button" data-a="nkXlsx">${icon('down')}Excelに書き出す</button><button class="btn sm" type="button" data-a="nkPrintM">${icon('print')}まとめをA4で</button>${okN ? `<button class="btn sm" type="button" data-a="nkPrintAll">${icon('print')}確認済みの日を全部A4で（${okN}枚）</button>` : ''}</div></div>
+    ${nkTotals(t)}
+    <div class="nktab wide"><table class="nkmon"><thead><tr><th>日</th><th>様子</th><th>入金（現金）</th><th>入金（カード等）</th><th>入金の計</th><th>出金</th><th>支払</th><th>過不足</th><th>預けた額</th><th>付けた人</th><th>確かめた人</th></tr></thead>
+      <tbody>${days.map(row).join('') || `<tr><td colspan="11" class="nkempty">${emptyArt('この月は、まだありません')}</td></tr>`}</tbody>
+      ${days.length ? `<tfoot><tr><th>月の合計（${t.n}日）</th><td></td><td class="num">${yen0(t.cash)}</td><td class="num">${yen0(t.card)}</td><td class="num"><b>${yen0(t.inAll)}</b></td><td class="num">${yen0(t.out)}</td><td class="num">${yen0(t.pay)}</td><td class="num">${sgn(t.diff)}</td><td class="num">${yen0(t.dep)}</td><td colspan="2"></td></tr></tfoot>` : ''}</table></div>
+    ${days.length ? nkItemTable(t) : ''}
+    <p class="small muted pfoot">確認待ち・差し戻しの日も、いまの数字で合計に入れています${t.unok ? `（まだ確認済みでない日が${t.unok}日あります）` : ''}。行を押すと、その日の日計表が開きます。</p></section>`;
+}
+const nkTotals = t => `<div class="nktot"><div><span>入金の合計</span><b class="num">${yen(t.inAll)}</b><small>現金 ${yen(t.cash)}・カード等 ${yen(t.card)}</small></div><div><span>出金（返金など）</span><b class="num">${yen(t.out)}</b></div><div><span>支払（物品購入など）</span><b class="num">${yen(t.pay)}</b></div><div><span>過不足の合計</span><b class="num ${t.diff ? 'neg' : ''}">${sgn(t.diff)}円</b></div><div><span>銀行へ預けた額</span><b class="num">${yen(t.dep)}</b></div></div>`;
+const nkItemTable = t => `<div class="nktab wide"><table class="nkitems"><thead><tr><th>項目ごと</th><th>件数</th><th>現金</th><th>カード等</th><th>計</th></tr></thead><tbody>${[...nkItems('in'), ...nkItems('out')].map(i => { const x = t.items[i.id] || { cnt: 0, cash: 0, card: 0 };
+  return `<tr><td>${i.kind === 'out' ? '出金：' : ''}${esc(i.name)}</td><td class="num">${yen0(x.cnt)}</td><td class="num">${yen0(x.cash)}</td><td class="num">${i.kind === 'out' ? '' : yen0(x.card)}</td><td class="num">${yen0(x.cash + x.card)}</td></tr>`; }).join('')}</tbody></table></div>`;
+
+// ---- 年の合計（年度：4月〜3月／年：1月〜12月）
+const nkYearMonths = () => NK.ymode === 'cy' ? Array.from({ length: 12 }, (_, i) => `${NK.cy}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 12 }, (_, i) => ymAdd(`${NK.fy}-04`, i));
+const nkYearLabel = () => NK.ymode === 'cy' ? `${NK.cy}年（1月〜12月）` : `${NK.fy}年度（4月〜3月）`;
+function nkYearView() {
+  const win = NK.win, months = nkYearMonths(), cur = todayYmd().slice(0, 7);
+  const rows = months.map(ym => ({ ym, t: nkSum(nkDaysIn(win, `${ym}-01`, ymEnd(ym))) }));
+  const t = nkSum(nkDaysIn(win, `${months[0]}-01`, ymEnd(months[11])));
+  const canNext = NK.ymode === 'cy' ? NK.cy < +cur.slice(0, 4) : NK.fy < curFy();
+  return `<section class="panel flush"><div class="panel-h nkph"><button class="btn sm text" type="button" data-a="nkFy" data-n="-1" aria-label="前の年">${icon('back')}</button><h2>${nkYearLabel()}の合計（${esc(nkWinName(win))}）</h2>${canNext ? `<button class="btn sm text" type="button" data-a="nkFy" data-n="1" aria-label="次の年">${icon('chevr')}</button>` : ''}<span class="sp"></span>
+      <div class="nkph-b"><div class="seg" role="group" aria-label="年の数え方"><button type="button" data-a="nkYmode" data-m="fy" class="${NK.ymode === 'fy' ? 'on' : ''}" aria-pressed="${NK.ymode === 'fy'}">年度（4月〜）</button><button type="button" data-a="nkYmode" data-m="cy" class="${NK.ymode === 'cy' ? 'on' : ''}" aria-pressed="${NK.ymode === 'cy'}">年（1月〜）</button></div>
+      <button class="btn sm" type="button" data-a="nkXlsxY">${icon('down')}Excelに書き出す</button></div></div>
+    ${nkTotals(t)}
+    <div class="nktab wide"><table class="nkmon"><thead><tr><th>月</th><th>日数</th><th>入金（現金）</th><th>入金（カード等）</th><th>入金の計</th><th>出金</th><th>支払</th><th>過不足</th><th>預けた額</th></tr></thead>
+      <tbody>${rows.map(({ ym, t }) => `<tr class="${t.n ? 'click' : 'muted'}" ${t.n ? `data-a="nkGoMonth" data-ym="${ym}"` : ''}><td>${NK.ymode === 'fy' && +ym.slice(5) <= 3 ? `${+ym.slice(0, 4)}年` : ''}${+ym.slice(5)}月</td><td class="num">${t.n || ''}</td><td class="num">${t.n ? yen0(t.cash) : ''}</td><td class="num">${t.n ? yen0(t.card) : ''}</td><td class="num"><b>${t.n ? yen0(t.inAll) : ''}</b></td><td class="num">${t.n ? yen0(t.out) : ''}</td><td class="num">${t.n ? yen0(t.pay) : ''}</td><td class="num ${t.diff ? 'neg' : ''}">${t.n ? sgn(t.diff) : ''}</td><td class="num">${t.n ? yen0(t.dep) : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th>合計</th><td class="num">${t.n}</td><td class="num">${yen0(t.cash)}</td><td class="num">${yen0(t.card)}</td><td class="num"><b>${yen0(t.inAll)}</b></td><td class="num">${yen0(t.out)}</td><td class="num">${yen0(t.pay)}</td><td class="num">${sgn(t.diff)}</td><td class="num">${yen0(t.dep)}</td></tr></tfoot></table></div>
+    ${nkItemTable(t)}
+    <p class="small muted pfoot">お試し版の見本は、今年度の4月からです。月を押すと、その月の合計が開きます。</p></section>`;
+}
+
+// ---- 窓口と準備金（確かめる人だけ）
+function nkWinForm() {
+  const f = NK.winForm; if (!f) return '';
+  const w = f.id ? nkWin(f.id) : null, od = w ? w.open_days : [1, 2, 3, 4, 5, 6];
+  return `<section class="panel" id="nkWinP"><h2>窓口と準備金</h2>
+    <ul class="mini">${nkWins().map(x => `<li class="click" data-a="nkWinEdit" data-id="${x.id}"><span class="tdi">${icon('yen')}</span><div class="x"><b>${esc(x.name)}</b><span>準備金 ${yen(x.fund)}・開いている日 ${x.open_days.map(n => WDJ[n % 7]).join('')}</span></div>${icon('chevr')}</li>`).join('')}</ul>
+    <form id="nkWinF" class="form" data-id="${w ? w.id : ''}"><h3 class="wide">${w ? `「${esc(w.name)}」を直す` : '窓口を足す'}</h3>
+      <label class="f"><span class="fl">窓口の名前</span><input id="nkwName" required value="${esc(w?.name || '')}" placeholder="例：救急の受付"></label>
+      <label class="f"><span class="fl">つり銭準備金（円）</span><input id="nkwFund" inputmode="numeric" required value="${w ? w.fund : ''}"></label>
+      <fieldset class="f wide"><legend class="fl">開いている曜日（付けていない日を知らせるのに使います）</legend><div class="nkdow">${[1, 2, 3, 4, 5, 6, 7].map(n => `<label><input type="checkbox" name="nkwDow" value="${n}" ${od.includes(n) ? 'checked' : ''}>${WDJ[n % 7]}</label>`).join('')}</div></fieldset>
+      <div class="actbar inpanel wide"><button class="btn" type="button" data-a="nkWinClose">閉じる</button>${w ? `<button class="btn text" type="button" data-a="nkWinNew">${icon('new')}新しく足すほうへ</button>` : ''}<span class="sp"></span><button class="btn primary" type="submit">${icon('check')}${w ? '残す' : '足す'}</button></div></form></section>`;
+}
+
+// ---- 印刷：印刷の前に、かならず紙の形を見本として出す（12/3 あがさん）。ほかの書類と同じ見本の画面（printA4）を使う
+function nkPrintDocs(docs, fileName) {
+  if (!docs.length) { toast('印刷するものがありません'); return; }
+  printPreview(docs, () => {   // 「印刷する」を押したときだけ、PDFの名前になる題を付ける（やめたときは変えない）
+    const old = document.title; document.title = fileName;
+    const back = () => { document.title = old; window.removeEventListener('afterprint', back); }; window.addEventListener('afterprint', back);
+    arcPrintNow(docs);
+  });
+}
+
+// ---- Excel（.xlsx）に書き出す。表計算の部品は、使うときだけ読み込む（勤務表の取り込みと同じもの）
+function nkSave(X, wb, name) {   // 名前を付けて保存させる（端末の「ダウンロード」に入る）
+  const blob = new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function nkXlsxLib() {
+  if (!_xlsx) _xlsx = new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = () => ok(window.XLSX); sc.onerror = () => { _xlsx = null; ng(new Error('Excel を書く部品を読み込めませんでした')); }; document.head.appendChild(sc); });
+  return _xlsx;
+}
+// rows：見出しの下の行（数は数のまま）。sumFrom：合計の式を入れる列（0から）。合計の行は Excel の式（SUM）にする
+function nkSheet(X, title, head, rows, sumFrom, sumLabel, skip = new Set()) {
+  const aoa = [[title], [], head, ...rows];
+  const ws = X.utils.aoa_to_sheet(aoa);
+  const r0 = 4, r1 = 3 + rows.length, tr = r1 + 1;   // Excel の行番号（1から）
+  if (rows.length) {
+    X.utils.sheet_add_aoa(ws, [[sumLabel]], { origin: { r: tr - 1, c: 0 } });
+    for (let c = sumFrom; c < head.length; c++) {
+      if (skip.has(c) || rows.every(r => typeof r[c] !== 'number')) continue;
+      const col = X.utils.encode_col(c);
+      ws[`${col}${tr}`] = { t: 'n', v: rows.reduce((x, r) => x + (typeof r[c] === 'number' ? r[c] : 0), 0), f: `SUM(${col}${r0}:${col}${r1})`, z: '#,##0' };   // v は開いたときにすぐ見える値
+    }
+    ws['!ref'] = X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: tr - 1, c: head.length - 1 } });
+  }
+  Object.keys(ws).forEach(k => { if (k[0] !== '!' && ws[k].t === 'n' && !ws[k].z) ws[k].z = '#,##0'; });
+  ws['!cols'] = head.map((h, i) => ({ wch: i === 0 ? 14 : Math.max(8, Math.min(22, String(h).length * 2 + 2)) }));
+  ws['!freeze'] = { xSplit: 1, ySplit: 3 };
+  return ws;
+}
+async function nkXlsxMonth() {
+  let X; try { X = await nkXlsxLib(); } catch (e) { toast(e.message); return; }
+  const win = NK.win, ym = NK.ym;
+  const days = nkDaysIn(win, `${ym}-01`, ymEnd(ym)).sort((x, y) => x.day.localeCompare(y.day) || x.window_id - y.window_id);
+  const items = [...nkItems('in'), ...nkItems('out')];
+  const head = ['日', '曜日', '窓口', '様子', ...items.flatMap(i => i.kind === 'in' ? [`${i.name}（件数）`, `${i.name}（現金）`, `${i.name}（カード等）`] : [`出金：${i.name}（件数）`, `出金：${i.name}（現金）`]),
+    '入金（現金）', '入金（カード等）', '入金の計', '出金', '支払', '前の日からの現金', 'あるべき現金', '数えた現金', '過不足', '過不足の理由', '預けた額', '次の日に残す', '会計のシステムの入金', '付けた人', '確かめた人'];
+  const rows = days.map(x => [x.day, WDJ[wdOf(x.day)], nkWin(x.window_id)?.name || '', NKST[x.status][1], ...items.flatMap(i => { const l = nkLines(x.id).find(y => y.item_id === i.id) || { cnt: 0, cash: 0, card: 0 }; return i.kind === 'in' ? [l.cnt, l.cash, l.card] : [l.cnt, l.cash]; }),
+    x.cash_in, x.card_in, x.cash_in + x.card_in, x.cash_out - x.pay_out, x.pay_out, x.start_cash, x.expected, x.counted, x.counted ? x.diff : 0, x.diff_reason, x.deposit, x.carry, x.rece_total ?? '', x.sent_by ? P(x.sent_by).name : '', x.ok_by ? P(x.ok_by).name : '']);
+  // 足しても意味のない列（前の日からの現金・あるべき・数えた・次の日に残す・会計のシステム）には、合計の式を付けない
+  const noSum = new Set(['前の日からの現金', 'あるべき現金', '数えた現金', '次の日に残す', '会計のシステムの入金'].map(h => head.indexOf(h)));
+  const ws = nkSheet(X, `日計表　${monthLabel(ym)}（${nkWinName(win)}）　※お試し版・架空のデータ`, head, rows, 4, `月の合計（${days.length}日）`, noSum);
+  const t = nkSum(days);
+  const ws2 = nkSheet(X, `日計表　${monthLabel(ym)}の項目ごと（${nkWinName(win)}）`, ['項目', '件数', '現金', 'カード等', '計'],
+    items.map(i => { const x = t.items[i.id] || { cnt: 0, cash: 0, card: 0 }; return [(i.kind === 'out' ? '出金：' : '') + i.name, x.cnt, x.cash, i.kind === 'out' ? '' : x.card, x.cash + x.card]; }), 1, '合計');
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '日ごと'); X.utils.book_append_sheet(wb, ws2, '項目ごと');
+  nkSave(X, wb, `nikkei_${ym.replace('-', '')}${win === 'all' ? '' : '_w' + win}.xlsx`);   // ファイル名は英数字だけ（ほかの書き出しと同じ。端末によって日本語の名前が崩れるため）
+  toast(`${monthLabel(ym)}の日計表（${days.length}日分）を Excel に書き出しました`);
+}
+async function nkXlsxYear() {
+  let X; try { X = await nkXlsxLib(); } catch (e) { toast(e.message); return; }
+  const win = NK.win, months = nkYearMonths();
+  const rows = months.map(ym => { const t = nkSum(nkDaysIn(win, `${ym}-01`, ymEnd(ym))); return [monthLabel(ym), t.n, t.cash, t.card, t.inAll, t.out, t.pay, t.diff, t.dep]; });
+  const ws = nkSheet(X, `日計表　${nkYearLabel()}の合計（${nkWinName(win)}）　※お試し版・架空のデータ`, ['月', '日数', '入金（現金）', '入金（カード等）', '入金の計', '出金', '支払', '過不足', '預けた額'], rows, 1, '合計');
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '月ごと');
+  nkSave(X, wb, `nikkei_${NK.ymode === 'cy' ? NK.cy : 'FY' + NK.fy}${win === 'all' ? '' : '_w' + win}.xlsx`);
+  toast(`${nkYearLabel()}の合計を Excel に書き出しました`);
+}
+
+function nkPayload(send) {
+  const D = nkRead(), inIds = new Set(nkItems('in').map(i => i.id));
+  return { p_window: D.win, p_day: D.day,
+    p_lines: Object.entries(D.lines).map(([id, x]) => ({ item: +id, cnt: x.cnt || 0, cash: x.cash || 0, card: inIds.has(+id) ? x.card || 0 : 0 })).filter(x => x.cnt + x.cash + x.card > 0),
+    p_coins: Object.fromEntries(Object.entries(D.coins).filter(([, n]) => nkNum(n) > 0).map(([k, n]) => [k, nkNum(n)])),
+    p_deposit: D.deposit, p_rece: D.rece, p_note: D.note, p_diff_reason: D.reason, p_send: send,
+    p_pays: D.pays.map(p => ({ ringi: p.ringi || null, title: p.title || '', payee: p.payee || '', amount: nkNum(p.amount) })) };
+}
+function nkOpen(win, day) {
+  if (day > todayYmd()) return;
+  NK.tab = 'day'; NK.win = win; NK.ym = day.slice(0, 7); NK.sel = { win, day }; NK.draft = null; NK.backOpen = false;
+  if (S.view !== 'nikkei') go('nikkei'); else render();
+  setTimeout(() => { $('#nkDayP')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); const c = $('#nkDays .cur'); if (c) c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.clientWidth / 2; }, 40);
+}
+document.addEventListener('input', e => { if (e.target.closest('#nkForm')) { if (e.target.id === 'nkDep') e.target.dataset.touched = '1'; nkPaint(); } });
+// 数の欄：入れ終わったら3けたごとに区切る。入るときは全部選ぶ（上書きしやすく）
+document.addEventListener('focusout', e => { const el = e.target; if (!el.matches?.('#nkForm input.num')) return;
+  const s = String(el.value).trim(), n = nkNum(s); el.value = s === '' ? '' : n || el.id ? yen0(n) : ''; });   // 預ける額・会計のシステムは 0 も残す
+document.addEventListener('focusin', e => { const el = e.target; if (!el.matches?.('#nkForm input.num')) return;
+  const v0 = el.value; try { el.select(); } catch (_) {}
+  setTimeout(() => { if (el.value === v0 && document.activeElement === el) try { el.select(); } catch (_) {} }, 0); });   // 押して入ったときも全部選ぶ（打ち始めていたら何もしない）
+// Enter で次の欄へ（出してしまわないように）。メモの欄だけは Enter で何もしない
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing || e.shiftKey) return;
+  const el = e.target; if (!el.matches?.('#nkForm input')) return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll('#nkForm input:not([type=checkbox]):not([disabled]), #nkForm textarea:not([disabled])')].filter(x => x.offsetParent);
+  const nx = all[all.indexOf(el) + 1]; if (nx) nx.focus();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'nkWinSel') { const v = e.target.value; NK.win = v === 'all' ? 'all' : +v; NK.draft = null; NK.sel = null; render(); }
+  if (e.target.id === 'nkPayPick' && e.target.value) { nkRead(); const r = R(+e.target.value); if (r) NK.draft.pays.push({ ringi: r.id, title: r.title, payee: buyOf(r.id)?.vendor || dval(r, 'vendor') || '', amount: num(r.amount) }); render(); }
+});
+document.addEventListener('click', async e => {
+  const tb = e.target.closest('[data-nkt]'); if (tb) { NK.tab = tb.dataset.nkt; render(); return; }
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  const a = t.dataset.a, d = t.dataset;
+  if (!/^nk/.test(a)) return;
+  if (a === 'nkToday') { const w = NK.win !== 'all' && NK.win != null ? NK.win : nkWins()[0]?.id; if (w != null) nkOpen(w, todayYmd()); return; }
+  if (a === 'nkOpen') { nkOpen(+d.win, d.day); return; }
+  if (a === 'nkTab') { NK.tab = d.t; NK.ym = todayYmd().slice(0, 7); NK.fy = curFy(); NK.cy = +todayYmd().slice(0, 4); if (NK.tab === 'day') NK.sel = null; render(); return; }
+  if (a === 'nkGoList') { NK.tab = 'day'; render(); setTimeout(() => $('#nkTodo')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40); return; }
+  if (a === 'nkYm') { NK.ym = ymAdd(NK.ym, +d.n); if (NK.tab === 'day') { const w = nkWin(NK.win); let x = `${NK.ym}-01`; const last = ymEnd(NK.ym) < todayYmd() ? ymEnd(NK.ym) : todayYmd(); let pick = null; for (; x <= last; x = addDays(x, 1)) if (nkDay(NK.win, x) || w?.open_days.includes(isoDow(x))) pick = pick || x; NK.sel = { win: NK.win, day: pick || `${NK.ym}-01` }; NK.draft = null; } render(); return; }
+  if (a === 'nkFy') { if (NK.ymode === 'cy') NK.cy += +d.n; else NK.fy += +d.n; render(); return; }
+  if (a === 'nkYmode') { NK.ymode = d.m; render(); return; }
+  if (a === 'nkGoMonth') { NK.tab = 'month'; NK.ym = d.ym; render(); return; }
+  if (a === 'nkPayAdd') { nkRead(); NK.draft.pays.push({ ringi: null, title: '', payee: '', amount: 0 }); render(); setTimeout(() => $(`[data-pi="${NK.draft.pays.length - 1}"][data-f="title"]`)?.focus(), 30); return; }
+  if (a === 'nkPayDel') { nkRead(); NK.draft.pays.splice(+d.i, 1); render(); return; }
+  if (a === 'nkSave') { const ok = await rpc('nk_save', nkPayload(false), '書きかけで残しました'); if (ok) { NK.draft = null; render(); } return; }
+  if (a === 'nkBackOpen') { NK.backOpen = true; render(); setTimeout(() => $('#nkBackNote')?.focus(), 30); return; }
+  if (a === 'nkBackCancel') { NK.backOpen = false; render(); return; }
+  const cur = NK.sel ? nkDay(NK.sel.win, NK.sel.day) : null;
+  if (a === 'nkOk' && cur) {
+    const ok = await rpc('nk_check', { p_id: cur.id, p_ok: true, p_note: null }, '確かめの印を押しました');
+    if (ok) { NK.draft = null; const nx = nkToCheck()[0];   // 続けて、次の確認待ちを開く（時短）
+      if (nx) { nkOpen(nx.window_id, nx.day); toast(`確かめの印を押しました。次の確認待ち（${nkWin(nx.window_id)?.name} ${md(nx.day)}）を開きました`); } else render(); }
+    return; }
+  if (a === 'nkBack' && cur) { const ok = await rpc('nk_check', { p_id: cur.id, p_ok: false, p_note: $('#nkBackNote')?.value || '' }, '差し戻しました'); if (ok) { NK.backOpen = false; NK.draft = null; render(); } return; }
+  if (a === 'nkPrint' && cur) { nkPrintDocs([nkPrintDoc(cur)], `日計表_${nkWin(cur.window_id)?.name || ''}_${cur.day}`); return; }
+  if (a === 'nkPrintM') { nkPrintDocs([nkMonthDoc(NK.win, NK.ym)], `日計表_${NK.ym}のまとめ_${nkWinName(NK.win)}`); return; }
+  if (a === 'nkPrintAll') { const days = nkDaysIn(NK.win, `${NK.ym}-01`, ymEnd(NK.ym)).filter(x => x.status === 'ok').sort((x, y) => x.day.localeCompare(y.day) || x.window_id - y.window_id);
+    nkPrintDocs(days.map(nkPrintDoc), `日計表_${NK.ym}_${nkWinName(NK.win)}_${days.length}日分`); return; }
+  if (a === 'nkXlsx') { nkXlsxMonth(); return; }
+  if (a === 'nkXlsxY') { nkXlsxYear(); return; }
+  if (a === 'nkWinNew') { NK.winForm = { id: null }; render(); setTimeout(() => $('#nkWinP')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); return; }
+  if (a === 'nkWinEdit') { NK.winForm = { id: +d.id }; render(); return; }
+  if (a === 'nkWinClose') { NK.winForm = null; render(); return; }
+});
+document.addEventListener('submit', async e => {
+  const f = e.target;
+  if (f.id === 'nkForm') { e.preventDefault(); const ok = await rpc('nk_save', nkPayload(true), '確かめてもらうように出しました'); if (ok) { NK.draft = null; render(); } return; }
+  if (f.id === 'nkWinF') { e.preventDefault();
+    const ok = await rpc('nk_window_save', { p_id: f.dataset.id ? +f.dataset.id : null, p_name: $('#nkwName').value, p_fund: nkNum($('#nkwFund').value), p_open: [...document.querySelectorAll('[name="nkwDow"]:checked')].map(x => +x.value) }, '窓口を残しました');
+    if (ok) { NK.winForm = null; render(); } }
+});
+// 書類の保管（A4）にも並べる：付ける・確かめる人だけ。確認済み＝「決裁済み」、確認待ち＝「回覧中」、差し戻し＝「差し戻し」
+ARC_MORE.push({ key: 'nk', name: '受付の日計表', can: () => nkCan(), items: () => !nkCan() ? [] : S.nkDays.filter(d => d.status !== 'draft').map(d => ({
+  id: 'nk:' + d.id, title: `日計表　${nkWin(d.window_id)?.name || ''}　${dayLabel(d.day)}`, at: d.day, st: { ok: 'ok', sent: 'wait', back: 'back' }[d.status],
+  pill: `<span class="lbl ${NKST[d.status][0]} sm">${NKST[d.status][1]}</span>`,
+  sub: `受付の日計表・入金 ${yen(d.cash_in + d.card_in)}・${d.sent_by ? esc(P(d.sent_by).name) : ''}${d.ok_by ? '／確認 ' + esc(P(d.ok_by).name) : ''}`, doc: () => nkPrintDoc(d) })) });
+
+// ホームの「読んでほしい」に：確かめる日計表・差し戻された日計表・まだ出していない日（昨日まで）
+window.EXTRA_READ.push(() => {
+  if (!nkCan()) return [];
+  const out = [];
+  nkToCheck().forEach(x => out.push({ ic: 'yen', kind: '日計表', title: `${nkWin(x.window_id)?.name || ''} ${md(x.day)}の日計表`, attr: `data-a="nkOpen" data-win="${x.window_id}" data-day="${x.day}"`, sub: `${P(x.sent_by).name}さんが出しました。確かめて印を押す` }));
+  if (can('nikkei')) {
+    S.nkDays.filter(x => x.status === 'back').forEach(x => out.push({ ic: 'undo', kind: '日計表', title: `${nkWin(x.window_id)?.name || ''} ${md(x.day)}の日計表（差し戻し）`, attr: `data-a="nkOpen" data-win="${x.window_id}" data-day="${x.day}"`, sub: esc(x.back_note) }));
+    nkWins().forEach(w => nkMissing(w.id).filter(m => !m.rec || m.rec.status === 'draft').slice(0, 3).forEach(m => out.push({ ic: 'yen', kind: '日計表', title: `${w.name} ${md(m.day)}の日計表`, attr: `data-a="nkOpen" data-win="${w.id}" data-day="${m.day}"`, sub: m.rec ? '書きかけのままです' : 'まだ付けていません' })));
+  }
+  return out;
+});
 
 // 打刻の時計を進める
 setInterval(() => { const c = $('#pcClock'); if (c) c.textContent = hmOf(Date.now()); }, 15000);
