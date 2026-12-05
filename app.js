@@ -242,14 +242,16 @@ const canChangeFiles = r => (canEditFor(r) && (r.status === 'back' || (r.status 
   || (r.filer_id === S.me.id && r.status === 'wait' && !stampedAny(r) && Date.now() - Date.parse(r.updated_at) < 10 * 60e3);
 // 全体の一覧で見られる申請：すべて（all）／稟議・購入（all_money）／休み・勤務・届け出（all_work）。理事への報告は「すべて」の人だけ
 const LIST_GRP = { all_money: ['お金・購入', '出張・研修'], all_work: ['休み・勤務', '届け出'] };
+// 種類が、どの一覧で見られるか（list_key があればそちら。親睦会は経理。12/6）
+const listKeyOf = t => t ? (t.list_key || Object.keys(LIST_GRP).find(k => LIST_GRP[k].includes(t.grp)) || null) : null;
 const listAny = () => can('all') || can('all_money') || can('all_work');
-const canListType = t => !!t && (can('all') || (!t.report && Object.entries(LIST_GRP).some(([k, gs]) => can(k) && gs.includes(t.grp))));
+const canListType = t => !!t && (can('all') || (!t.report && !!listKeyOf(t) && can(listKeyOf(t))));
 // 課の受け箱：決裁されたら届く種類（notify_view）のうち、自分が一覧で見られる種類がある人に出す。「すべて」だけの人（全体の管理者）は除く
-const vbTypes = () => S.types.filter(t => t.notify_view && !t.report && Object.entries(LIST_GRP).some(([k, gs]) => can(k) && gs.includes(t.grp)));
+const vbTypes = () => S.types.filter(t => t.notify_view && !t.report && t.in_use !== false && !!listKeyOf(t) && can(listKeyOf(t)));
 const vbAny = () => S.vbReady && !S.me.is_shared && (S.vbox.length > 0 || vbTypes().length > 0);
 const vbNew = () => S.vbReady ? S.vbox.filter(x => !x.seen_at && R(x.ringi_id)).length : 0;
 const vbTitle = () => `${P(S.me.id).dept || '課'}の受け箱`;
-const canList = r => can('all') || (!T(r.type_id)?.report && Object.entries(LIST_GRP).some(([k, gs]) => can(k) && gs.includes(T(r.type_id)?.grp)));
+const canList = r => can('all') || (!T(r.type_id)?.report && !!listKeyOf(T(r.type_id)) && can(listKeyOf(T(r.type_id))));
 const canSeeFiles = r => isMine(r) || canList(r) || !!proxyFor(r) || routeOf(r.id).some(x => x.approver_ids.includes(S.me.id) || x.stamped_by === S.me.id)
   || (S.flowReady && S.circ.some(c => c.ringi_id === r.id && c.staff_id === S.me.id));
 const decidedAt = r => r.status === 'ok' ? r.updated_at : null;
@@ -1910,7 +1912,7 @@ VIEWS.done = function () {
 
 // 全体の一覧（12/3）：見られる種類のまとまりは「使える機能」で部署ごと・人ごとに決まる（経理課＝稟議・購入、総務課＝すべて）
 const ALLCAT = [['all', 'すべての種類', null], ['money', '稟議・購入', 'all_money'], ['work', '休み・勤務・届け出', 'all_work'], ['other', '行事・その他', null]];
-const allCatOf = r => { const g = T(r.type_id)?.grp; return LIST_GRP.all_money.includes(g) ? 'money' : LIST_GRP.all_work.includes(g) ? 'work' : 'other'; };
+const allCatOf = r => { const k = listKeyOf(T(r.type_id)); return k === 'all_money' ? 'money' : k === 'all_work' ? 'work' : 'other'; };
 VIEWS.all = function () {
   if (!listAny()) return VIEWS.home();
   const cats = ALLCAT.filter(([, , f]) => can('all') || (f && can(f)));
