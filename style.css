@@ -2273,3 +2273,79 @@ body.pv-open{overflow:hidden}
 .allcat{gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .allcat .btn .num{font-weight:400;margin-left:2px}
 .allcat .btn[aria-pressed="true"]{background:var(--key-soft);border-color:var(--key);color:var(--key-active);box-shadow:inset 0 -3px 0 var(--key)}
+
+/* 決裁のあとの訂正（12/5）：直したところ（訂正前・訂正後）、訂正の理由、訂正の履歴、A4の「訂正あり」 */
+.fixcard{border-color:#9fd6cc}
+.fixcard h2{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fixcard h2 .ic{width:20px;height:20px;color:#0b5e55}
+.fixwhy{background:#eef8f6;border-radius:8px;padding:10px 14px;margin:0 0 12px}
+.fixwhy .fl{display:block;font-size:13px;font-weight:700;color:#0b5e55}
+.fixwhy p{margin:2px 0 0;white-space:pre-wrap}
+.fixdiff{width:100%;border-collapse:collapse;margin-top:6px;table-layout:fixed}
+.fixdiff th,.fixdiff td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top;font-size:14px;overflow-wrap:anywhere}
+.fixdiff thead th{background:var(--gray-50);font-size:13px;color:var(--fg2)}
+.fixdiff tbody th{width:9em;font-weight:700;background:var(--gray-50)}
+.fixdiff td.old{color:var(--fg2);text-decoration:line-through;text-decoration-color:#c0392b80}
+.fixdiff td.new{background:#fff8d6;font-weight:700}
+.infobox .fixdiff{margin-top:8px}
+.fixreason textarea{border-color:var(--key)}
+.fixb{margin-bottom:16px}
+.fixh{list-style:none;margin:0;padding:0}
+.fixh li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px 0;border-bottom:1px solid var(--line)}
+.fixh li:last-child{border-bottom:0}
+.fixh li.on{font-weight:700}
+.fixh li .sub{flex-basis:100%;font-weight:400}
+.printdoc .pdfix{position:absolute;top:0;left:0;border:2px solid #b00;color:#b00;font-weight:700;font-size:13pt;padding:1mm 4mm;letter-spacing:.2em;transform:rotate(-6deg)}
+.printdoc .pdfix.old{border-color:#666;color:#666}
+.printdoc.pmain{position:relative}
+
+/* 作業ログ（12/5） */
+.wlf .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.wlf .f{min-width:10em}
+.wlf .sq{flex:1 1 220px}
+.wlsum{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.wlsum .chipbtn b{margin-left:6px}
+.chipbtn.on{border-color:var(--key);background:var(--key-soft);color:var(--key-active);font-weight:700}
+.wlt td{vertical-align:top}
+.wlt .c-at{white-space:nowrap}
+.wlt .c-ttl .link{text-align:left}
+.wlt .c-ttl .sub{display:block}
+.wlt .c{color:var(--fg2);margin-top:2px}
+@media (max-width:1100px){.wlt .c-who .sub{display:none}}
+button.link{background:none;border:0;padding:0;color:var(--link);text-decoration:underline;text-underline-offset:3px;font:inherit;font-weight:700;cursor:pointer}
+#wlf .sin input{width:100%;padding-left:40px}
+.wlf.sbar .row{width:100%}
+.fixask{display:flex;align-items:flex-start;gap:6px;margin:10px 0 0;font-size:14px;color:var(--fg2)}
+.fixask .ic{flex:none;width:18px;height:18px;margin-top:2px}
+/* 訂正のお願い（総務・人事が送る。12/5） */
+.fixreq{margin:10px 0 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--gray-50)}
+.fixreq summary{cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.fixreq summary .ic{width:18px;height:18px}
+.fixreq summary .sub{font-weight:400}
+.fixreq .row{display:flex;gap:8px;align-items:flex-end;margin-top:8px;flex-wrap:wrap}
+.fixreq textarea{flex:1;min-width:16em}
+.fixreql{margin:4px 0 6px;padding-left:1.2em;font-size:14px}
+.fixreqb .ax ul{margin:4px 0}
+
+/* カードで入れないパソコンでの一言（ログインの画面） */
+.lcard-no{margin-top:24px;display:flex;align-items:center;gap:8px;color:var(--muted,#667085);font-size:14px}
+.lcard-no .ic{width:18px;height:18px;flex:none}
+
+/* しばらく使われていないときの知らせ（自動ログアウトの1分前） */
+.idlewarn{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.idlewarn .idlebox{background:#fff;border-radius:14px;padding:22px 24px;max-width:420px;width:100%;box-shadow:0 12px 40px rgba(15,23,42,.25);display:grid;gap:12px}
+.idlewarn .idlebox b{font-size:18px}
+.idlewarn .idlebox p{margin:0;line-height:1.7}
+.idlewarn .idlebox .num{font-weight:700;font-size:18px}
+@media print{.idlewarn{display:none !important}}
+/* 機能のスイッチ（12/5） */
+.featt td .sub{display:block}
+.swbtn{display:inline-flex;align-items:center;gap:8px;min-width:84px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-weight:700;cursor:pointer;color:var(--fg2)}
+.swbtn i{position:relative;width:34px;height:18px;border-radius:9px;background:var(--gray-200, #d9d9de);flex:none}
+.swbtn i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.swbtn.on{color:var(--ok, #1a7f37);border-color:currentColor}
+.swbtn.on i{background:var(--ok, #1a7f37)}
+.swbtn.on i::after{left:18px}
+.nfwho{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nfwho select{flex:1;min-width:14em}
+.featt th:nth-child(2),.featt td:nth-child(2){width:180px}.featt th:nth-child(3),.featt td:nth-child(3){width:150px}
