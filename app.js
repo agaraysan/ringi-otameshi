@@ -143,7 +143,7 @@ const S = {
   step: 1, sel: new Set(), inboxTab: 'all',
   signs: [], circ: [], buy: [], otHist: [], bul: [], bulReads: [], res: [], book: [], docs: [], docv: [], asks: [],
   bookKind: '会議室', bookDay: null, bookSel: null, docOpen: null, docVer: null, docEdit: null, bulOpen: null, bulNew: false,
-  ask: null, askBusy: false, askTab: 'mine', audit: null, auditQ: '', wdOpen: false, buyFilter: 'open', otScope: 'all', receipt: null,
+  ask: null, askBusy: false, askTab: 'mine', audit: null, auditQ: '', wdOpen: false, buyFilter: 'pre', otScope: 'all', receipt: null,
 };
 const P = id => (S.staffAll || S.staff).find(s => s.id === id) || { name: '（不明）', dept: '', title: '', login: '', post_title: '' };
 const titleOf = s => s.post_title || s.title;
@@ -643,7 +643,7 @@ function navHtml() {
     ${S.boardReady ? `<div class="ngroup">病院の中</div>${b('board', 'お知らせ', 'mega', bulToRead().length ? `<span class="badge warn" title="読んでほしいお知らせ">${bulToRead().length}</span>` : '')}${b('book', '予約', 'key')}${b('docs', '文書', 'book')}${b('ask', '規程の質問', 'chat')}` : ''}
     ${S.hrReady ? hrNav(b) : ''}
     ${S.flowReady && (S.me.is_soumu || S.me.is_boss) ? b('ot', '勤怠の見張り', 'warn', (() => { const n = watchPeople().filter(x => otStat(x.id).level !== 'ok').length; return n ? `<span class="badge warn" title="気をつける人">${n}</span>` : ''; })()) : ''}
-    ${S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()) ? b('buy', '購入の進み', 'cart') : ''}
+    ${S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()) ? b('buy', '物品購入の一覧', 'cart') : ''}
     ${(() => { const its = [listAny() ? b('all', '全体の一覧', 'all') : '', listAny() ? b('worklog', '作業ログ', 'hist') : '', can('types') || can('reset') ? b('admin', '種類と回る順番', 'admin') : '',
       S.flowReady && can('audit') ? b('audit', '監査の記録', 'shield') : '', S.hrReady && S.cardOn !== false && can('cards') ? b('cards', 'カードと打刻の端末', 'card') : '',
       nmNav(b, false, true),
@@ -677,7 +677,7 @@ function hubDefs() {
   const hubs = [
     { k: 'home', label: 'ホーム', ic: 'home', views: [[true, 'home', 'ホーム']] },
     { k: 'req', label: '申請・購入', ic: 'doc', badge: bd(w + back, '決裁待ち・差し戻し', w ? '' : 'warn'), views: [[true, 'new', '新しく申請する'], [true, 'list', 'わたしの申請', bd(back, '差し戻し')], [ap, 'wait', '決裁待ち', bd(w, '決裁待ち', '')], [ap, 'done', '決裁した履歴'],
-      [S.extraReady && (S.me.is_soumu || S.me.is_boss || can('budget')), 'budget', '部署の予算'], [S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()), 'buy', '購入の進み'], [true, 'archive', '書類の保管（A4）']], first: ap && w ? 'wait' : 'list' },
+      [S.extraReady && (S.me.is_soumu || S.me.is_boss || can('budget')), 'budget', '部署の予算'], [S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()), 'buy', '物品購入の一覧'], [true, 'archive', '書類の保管（A4）']], first: ap && w ? 'wait' : 'list' },
     { k: 'work', label: '勤務・勤務予定', ic: 'clock', badge: bd(todo, '確かめること'), views: [[S.workReady, 'work', 'わたしの勤務', bd(todo, '確かめること')], [S.workReady && canTeam(), 'team', '部署の勤務表'], [S.flowReady && (S.me.is_soumu || S.me.is_boss), 'ot', '働き方の見張り']] },
     ...(hr ? [{ k: 'hr', label: '手続き', ic: 'user', badge: bd(hr.n, 'やること'), views: hr.views }] : []),
     { k: 'info', label: 'お知らせ・院内', ic: 'mega', badge: bd(bulToRead().length + mailUnreadN(), '読んでほしい・まだ読んでいないメール'), views: [[S.mailReady, 'mail', '院内メール', bd(mailUnreadN(), 'まだ読んでいないメール', 'info')], [S.boardReady, 'board', 'お知らせ', bd(bulToRead().length, '読んでほしい')], [S.boardReady, 'book', '部屋・物の予約'], [S.boardReady, 'docs', '文書'], [S.boardReady, 'ask', '規程の質問']] },
@@ -738,7 +738,7 @@ const noteAttr = n => n.ringi_id ? `data-open="${n.ringi_id}"` : /^bulletin:\d+$
   : /^(hr|contract|license|survey|stress|dorm|nenmatsu|mail|nikkei):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'card'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
 // ホームに出す「回覧」と「読んでほしいお知らせ」
 // 発注されて、まだ受け取っていない自分の購入（届いたら「受け取った」を押す）
-const toReceive = () => S.flowReady ? S.ringi.filter(r => isMine(r) && r.status === 'ok' && (b => b && b.ordered_on && !b.delivered_on)(buyOf(r.id))) : [];
+const toReceive = () => false ? S.ringi.filter(r => isMine(r) && r.status === 'ok' && (b => b && b.ordered_on && !b.delivered_on)(buyOf(r.id))) : [];
 function homeAlerts() {
   const cs = myCirc(), bs = bulToRead(), rc = toReceive();
   return `${duePanel()}${rc.length ? `<section class="alert info"><span class="ai">${icon('cart')}</span><div class="ax"><b>発注済みで、届くのを待っている物が ${rc.length}件 あります</b><p>${rc.slice(0, 3).map(r => esc(r.title)).join('・')}${rc.length > 3 ? ' ほか' : ''}。届いたら、申請の画面で「受け取った」を押してください。経理に知らせが行きます。</p></div><button class="btn" type="button" data-open="${rc[0].id}">受け取りを入れる</button></section>` : ''}${cs.length ? `<section class="alert info"><span class="ai">${icon('eye')}</span><div class="ax"><b>回覧が ${cs.length}件 届いています</b><p>${cs.slice(0, 3).map(r => esc(r.title)).join('・')}${cs.length > 3 ? ' ほか' : ''}。読んだら「見た」を押してください。</p></div><button class="btn" type="button" data-open="${cs[0].id}">見る</button></section>` : ''}
@@ -1107,7 +1107,7 @@ VIEWS.howto = function () {
     '<b>中村さん</b>で前の申請を開き<b>「写して新しく申請」</b>を押す。物品購入では<b>部署の予算の残り</b>が出る。<b>小林さん</b>の「わたしの勤務」で<b>有給の残りと年5日の取得</b>を見る',
     '<b>総務の青木さん</b>で「組織図」を開き、<b>3階東病棟の井上師長のカードを、1階病棟の看護師長の席へ動かす</b>（2人が入れ替わる）。確定の前に、担当が変わる申請の一覧を見る',
     '<b>中村さん</b>で物品購入を出すと、金額に関係なく<b>上長 → 事務局長 → 理事長</b>の順に回る（12/5）。回る順番を変えられるのは<b>全体の管理者</b>（<b>高橋さん</b>・<b>青木さん</b>）だけで、「管理」の<b>種類と回る順番</b>で段を並べ替え・足す・外せる',
-    '<b>岡田経理課長</b>（<code>okada</code>）で「その他」の<b>購入の進み</b>を開き、決裁された購入の<b>発注→納品→請求書→支払い</b>を進める。請求書の金額が決裁より多いと印が出る',
+    '<b>岡田経理課長</b>（<code>okada</code>）で「その他」の<b>物品購入の一覧</b>を開くと、<b>決裁の前</b>の物品購入も見られる（見るだけ）。発注・納品・支払いは、この仕組みでは扱わない（今までどおり各部署で）',
     '<b>決裁のあとの訂正</b>（12/5）：訂正を出せるのは<b>申請した本人だけ</b>（上長は見る・承認・差し戻し・却下だけ）で、いつも<b>同じ順番でもう一度決裁</b>。<b>田中さん</b>の「遅刻」（本人が直した）と「試薬用冷蔵庫の修理」（本人が業者の名前を書き足した）を開くと、<b>直したところ（訂正前・訂正後）と理由</b>、訂正の履歴が出る。<b>山本さん</b>（<code>yamamoto</code>）の「中心温度計」は<b>訂正の申請中</b>。<b>総務の青木さん</b>は、ほかの人の申請を直せず、<b>「訂正のお願い」を送るだけ</b>（<b>鈴木さん</b>（<code>suzuki</code>）の時間外にお願いが届いている）。青木さんで「管理」の<b>作業ログ</b>を開くと、だれが・いつ・何をしたかを期間・人・操作でしぼって見られる',
     '<b>斎藤師長</b>（<code>saito</code>）で入ると、<b>回覧</b>が届いている（「見た」を押す）。<b>中村さん</b>は申請中の自分の申請を<b>取り下げ</b>られる。期限が近い申請には「期限」の印が出る',
     '<b>田中さん</b>（<code>tanaka</code>）で「出張 学会（大阪）」を開き、「旅行代理店への手配」で<b>依頼書のPDFを保存して、メールを開く</b>（宛先・件名・本文が入ったメールが開く。架空の宛先なので送らないでください）。FAX用の印刷もできる。<b>総務の青木さん</b>は「その他」の「旅行代理店」で宛先を足す・直せる',
@@ -2604,6 +2604,7 @@ function docTitle(r) {
 }
 // 物品購入の「購入の記録」（伝票の欄）。紙の申請書に足す
 function buyRecord(r) {
+  return '';   // 購入の記録（発注・納品・請求書・支払い）は印刷にも出さない（12/6）
   const b = S.flowReady ? buyOf(r.id) : null; if (!b) return '';
   const who = id => id ? `（${esc(P(id).name)}）` : '';
   const row = (k, v) => `<tr><th>${k}</th><td>${v || '<span class="pdmute">まだ</span>'}</td></tr>`;
@@ -2988,6 +2989,7 @@ function canBuyStep(r, step) {
 }
 const buyWho = { order: '総務・経理・施設', deliver: '申請した人・総務・施設', invoice: '経理・総務', pay: '経理' };
 function buyCard(r) {
+  return '';   // 決裁のあとの発注・納品・支払いは、この仕組みでは扱わない（12/6 あがさん「許可のみ電子化」）
   const b = S.flowReady ? buyOf(r.id) : null; if (!b) return '';
   const nx = buyNext(b);
   const by = { order: b.ordered_by, deliver: b.delivered_by, invoice: b.invoiced_by, pay: b.paid_by };
@@ -3316,24 +3318,20 @@ VIEWS.ot = function () {
 // ---------------------------------------------------------------- 購入の進み（一覧）
 VIEWS.buy = function () {
   if (!S.flowReady) return VIEWS.home();
-  const all = S.buy.map(b => [b, R(b.ringi_id)]).filter(([, r]) => r).sort((a, b) => b[1].id - a[1].id);
-  const f = S.buyFilter;
+  // 物品購入の一覧（見るだけ）。決裁のあとの発注・納品・支払いは、この仕組みでは扱わない（12/6 あがさん「許可のみ電子化」）
+  const f = S.buyFilter === 'ok' ? 'ok' : 'pre';
   // 決裁の前（申請中・差し戻し中）の物品購入も見られる。見るだけで、書き込み・訂正はできない（12/5 あがさん：経理は事前に見られるように）
-  const pre = S.ringi.filter(r => T(r.type_id)?.purchase && ['wait', 'back'].includes(r.status) && (canList(r) || isMine(r))).sort((a, b) => b.id - a.id);
-  const list = all.filter(([b]) => f === 'all' || (f === 'open' ? !b.paid_on : !!b.paid_on));
-  const cell = (b, k) => b[k] ? `<span class="num">${md(b[k])}</span>` : '<span class="muted">まだ</span>';
-  return `${pageHead('購入の進み', '物品購入の、決裁の前の様子と、決裁のあとの発注・納品・請求書・支払いの進み具合です。行を押すと申請の画面で次の手続きができます。')}
-  <section class="panel flush">${tabs([['pre', '決裁の前', pre.length], ['open', '進行中', all.filter(([b]) => !b.paid_on).length], ['paid', '支払い済み', all.filter(([b]) => b.paid_on).length], ['all', 'すべて', all.length]], f, 'data-buyf')}
-  ${f === 'pre' ? (pre.length ? `<p class="small muted" style="margin:10px 16px 0">まだ決裁されていない物品購入です。見るだけで、ここからは書き込み・訂正はできません（直せるのは申請した本人だけ）。</p>
-  <div class="dtable"><table class="plain buyt"><thead><tr><th>申請</th><th class="r">金額（税込）</th><th>区分</th><th>申請した日</th><th>いま</th></tr></thead><tbody>
-  ${pre.map(r => { const c = cur(r); return `<tr class="click" data-open="${r.id}"><td><span class="tlink">${esc(r.title)}</span><span class="sub">${no(r)}・${esc(P(r.owner_id).name)}・${esc(P(r.owner_id).dept)}</span></td>
+  const mine = r => T(r.type_id)?.purchase && (canList(r) || isMine(r));
+  const pre = S.ringi.filter(r => mine(r) && ['wait', 'back'].includes(r.status)).sort((a, b) => b.id - a.id);
+  const done = S.ringi.filter(r => mine(r) && r.status === 'ok').sort((a, b) => (decidedAt(b) || '').localeCompare(decidedAt(a) || '') || b.id - a.id);
+  const list = f === 'ok' ? done : pre;
+  return `${pageHead('物品購入の一覧', '物品購入の、決裁の前の様子と、決裁されたものです。見るだけで、ここからは書き込み・訂正はできません（直せるのは申請した本人だけ）。発注・納品・支払いは、今までどおり各部署でします。')}
+  <section class="panel flush">${tabs([['pre', '決裁の前', pre.length], ['ok', '決裁済み', done.length]], f, 'data-buyf')}
+  ${list.length ? `<div class="dtable"><table class="plain buyt"><thead><tr><th>申請</th><th class="r">金額（税込）</th><th>区分</th><th>申請した日</th><th>${f === 'ok' ? '決裁の日' : 'いま'}</th></tr></thead><tbody>
+  ${list.map(r => { const c = cur(r); return `<tr class="click" data-open="${r.id}"><td><span class="tlink">${esc(r.title)}</span><span class="sub">${no(r)}・${esc(P(r.owner_id).name)}・${esc(P(r.owner_id).dept)}</span></td>
     <td class="r num">${yen(r.amount)}</td><td>${esc(kubunOf(r) || '')}</td><td class="num">${fmtDay(r.created_at)}</td>
-    <td>${pill(r)}${r.status === 'wait' && c ? `<span class="sub">${esc(sanNames(pendingOf(r, c)))}の番</span>` : ''}</td></tr>`; }).join('')}
-  </tbody></table></div>` : emptyArt('決裁の前の物品購入はありません')) : list.length ? `<div class="dtable"><table class="plain buyt"><thead><tr><th>申請</th><th class="r">決裁の金額（税込）</th><th>発注</th><th>納品</th><th>請求書</th><th>支払い</th><th>つぎ</th></tr></thead><tbody>
-  ${list.map(([b, r]) => { const nx = buyNext(b); return `<tr class="click" data-open="${r.id}"><td><span class="tlink">${esc(r.title)}</span><span class="sub">${no(r)}・${esc(P(r.owner_id).dept)}${kubunOf(r) ? `・${esc(kubunOf(r))}` : ''}</span></td>
-    <td class="r num">${yen(r.amount)}</td><td>${cell(b, 'ordered_on')}</td><td>${cell(b, 'delivered_on')}</td><td>${b.invoiced_on ? `<span class="num">${md(b.invoiced_on)}・${yen(b.invoice_amount)}</span>` : '<span class="muted">まだ</span>'}</td><td>${cell(b, 'paid_on')}</td>
-    <td>${nx ? `<span class="lbl wait">${nx[1]}</span><span class="sub">${buyWho[nx[0]]}</span>` : '<span class="lbl ok">終わり</span>'}</td></tr>`; }).join('')}
-  </tbody></table></div>` : emptyArt('当てはまる購入はありません')}</section>`;
+    <td>${f === 'ok' ? `<span class="num">${decidedAt(r) ? fmtDay(decidedAt(r)) : ''}</span>` : `${pill(r)}${r.status === 'wait' && c ? `<span class="sub">${esc(sanNames(pendingOf(r, c)))}の番</span>` : ''}`}</td></tr>`; }).join('')}
+  </tbody></table></div>` : emptyArt(f === 'ok' ? '決裁された物品購入はありません' : '決裁の前の物品購入はありません')}</section>`;
 };
 
 // ---------------------------------------------------------------- 機能のスイッチ（12/5 あがさん）
@@ -3838,6 +3836,7 @@ function copyRingi(r) {
   const vals = {};
   (r.details || []).forEach(d => { const fd = (t.fields || []).find(f => f.k === d.k); if (fd && fd.kind !== 'date') vals[d.k] = d.value; });
   S.prefill = { type: t.id, vals, body: r.body || '', title: t.use_amount ? r.title : '', amount: t.use_amount ? r.amount : null, from: r.id }; S.draftId = null;
+  if (S.me.is_shared && deptMembers().some(x => x.id === r.owner_id)) S.whoPick = r.owner_id;   // 部署のアカウントで写すときは、前の申請の「申請した人」をはじめから選んでおく（12/6）
   S.view = 'new'; S.open = null; S.edit = null; S.step = 2; S.newType = t.id; S.pick = []; S.titleTouched = !!t.use_amount; S.notesOpen = false;
   render(); window.scrollTo({ top: 0 });
 }
@@ -5146,7 +5145,7 @@ const pmWhy = (row, f) => {
 };
 // 席・部署で決まるもの（一覧では1つの列に短く並べる）
 const fixedChips = r => [...r.fixed.seats.map(x => `<span class="chip seat">${esc(x)}</span>`), r.fixed.boss ? '<span class="chip">決裁の番・部署の勤怠</span>' : '',
-  r.fixed.uketsuke ? '<span class="chip">総務の受付</span>' : '', r.fixed.buy ? `<span class="chip">購入の${esc(r.fixed.buy)}の印</span>` : '',
+  r.fixed.uketsuke ? '<span class="chip">総務の受付</span>' : '', '',
   r.fixed.report ? '<span class="chip">理事への報告</span>' : ''].join('') || '<span class="muted">—</span>';
 // 管理の機能を1つでも使える人・個別に変えた人を上に（同じなら職員の並び）
 const pmRank = s => { const r = pmRow(s.id); return r.on.length || Object.keys(r.changed).length || PM.draft.some(d => d.staff === s.id) ? 0 : 1; };
@@ -5219,7 +5218,7 @@ function pmPerson(sid) {
   const yes = S.permF.filter(f => r.on.includes(f.key)), no = S.permF.filter(f => !r.on.includes(f.key));
   const li = f => `<li><b>${esc(f.name)}</b><span class="sub">${pmWhy(r, f.key)}</span></li>`;
   const fixed = [r.fixed.seats.length ? `組織図の席：${r.fixed.seats.map(esc).join('・')}` : '', r.fixed.boss ? '部署の申請の決裁・部署の勤怠を見る（所属長の席）' : '',
-    r.fixed.uketsuke ? '総務の受付の段に入る（総務課の人）' : '', r.fixed.buy ? `購入の進みで${esc(r.fixed.buy)}の印を押す` : '', r.fixed.report ? '理事への報告を受け取る（席で決まる）' : ''].filter(Boolean);
+    r.fixed.uketsuke ? '総務の受付の段に入る（総務課の人）' : '', '', r.fixed.report ? '理事への報告を受け取る（席で決まる）' : ''].filter(Boolean);
   const nOv = Object.keys(r.changed).length;
   const log = S.permData.log.filter(l => l.staff_id === sid).slice(0, 10);
   return `<section class="panel" id="pmPerson"><div class="row between"><div class="whowrap">${avatar(sid)}<div><h2>${esc(s.name)}さんが使える機能</h2><span class="sub">${esc(s.dept)}・${esc(titleOf(s))}</span></div></div>
