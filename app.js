@@ -537,10 +537,10 @@ function sharedOff() {
 
 // ---------------------------------------------------------------- 回る順番（見込み）
 // データの側（build_route）と同じ考え方で、起案の前に見せる。
-function resolveStep(st, ownerId, filerId) {
+function resolveStep(st, ownerId, filerId, deptId) {
   let ids = [];
   if (st.use_boss) {
-    for (const d of deptChain(P(ownerId).dept_id)) {
+    for (const d of deptChain(deptId ?? P(ownerId).dept_id)) {   // 出し直し・訂正は、出したときの部署の上長（12/5）
       const mine = S.posts.filter(p => p.dept_id === d && p.is_boss && (p.holder_id === ownerId || p.holder_id === filerId));
       const lim = mine.length ? Math.min(...mine.map(p => p.rank)) : null;
       const got = S.posts.filter(p => p.dept_id === d && p.is_boss && p.holder_id && p.holder_id !== ownerId && p.holder_id !== filerId && (lim == null || p.rank < lim)).map(p => p.holder_id);
@@ -553,13 +553,13 @@ function resolveStep(st, ownerId, filerId) {
   return S.staff.filter(s => ids.includes(s.id)).map(s => s.id);
 }
 // 金額・項目の条件に合わない段は「回らない」。となり合う合議の段は1つにまとめる（全員の確認で次へ）。
-function previewRoute(typeId, amount, ownerId, filerId, details = []) {
+function previewRoute(typeId, amount, ownerId, filerId, details = [], deptId = null) {
   let prev = null, lastTog = null;
-  const out = [];
+  const out = [], seen = [];   // seen：前の段で印を押す人（兼務の2回目は省く。データの側と同じ）
   for (const st of stepsOf(typeId)) {
     const condOn = !st.cond_key || (st.cond_vals || []).includes(((details || []).find(d => d.k === st.cond_key) || {}).value || '');
     const on = (st.min_amount == null || (amount || 0) >= st.min_amount) && condOn;
-    let ids = resolveStep(st, ownerId, filerId);
+    let ids = resolveStep(st, ownerId, filerId, deptId);
     const item = { label: st.label, ids, on, min: st.min_amount, cond: st.cond_key ? (st.cond_vals || []).join('・') : '', all: !!st.together };
     if (on && ids.length) {
       if (st.together && lastTog) {
@@ -568,7 +568,8 @@ function previewRoute(typeId, amount, ownerId, filerId, details = []) {
         continue;
       }
       if (!st.together && prev && prev.length === ids.length && ids.every(x => prev.includes(x))) ids = item.ids = [];
-      else { prev = ids; if (st.together) item.label = `合議（${st.label}）`; }
+      else if (!st.together && ids.every(x => seen.includes(x))) { ids = item.ids = []; item.dup = true; }
+      else { prev = ids; seen.push(...ids); if (st.together) item.label = `合議（${st.label}）`; }
       lastTog = st.together && ids.length ? item : null;
     }
     out.push(item);
@@ -663,7 +664,7 @@ function navHtml() {
 // 12/2 折りたたみのメニューを標準にした。?menu=old で前のメニューに戻せる（この端末だけ）。
 const MENU_NEW = (() => { try { const q = new URLSearchParams(location.search).get('menu'); if (q) localStorage.setItem('ringi_menu', q); return (q || localStorage.getItem('ringi_menu') || 'new') !== 'old'; } catch (_) { return true; } })();
 // 管理者（所属長・総務・経理など）にだけ出るものには「管理者用」の印（12/2 あがさん）
-const MGR_VIEWS = new Set(['feat', 'mailAdmin', 'wait', 'done', 'budget', 'buy', 'team', 'ot', 'all', 'worklog', 'admin', 'audit', 'cards', 'nmAdmin', 'dorm', 'agents', 'perm']);
+const MGR_VIEWS = new Set(['feat', 'mailAdmin', 'wait', 'done', 'sub', 'budget', 'buy', 'team', 'ot', 'all', 'worklog', 'admin', 'audit', 'cards', 'nmAdmin', 'dorm', 'agents', 'perm']);
 const mgrTag = (sm = false) => `<span class="mgrtag ${sm ? 'sm' : ''}" title="一般の職員には出ません">管理者用</span>`;
 function hubDefs() {
   const ap = isApprover(), w = waitingForMe().length, back = S.ringi.filter(r => isMine(r) && r.status === 'back').length, todo = myTodo();
@@ -676,7 +677,7 @@ function hubDefs() {
       [S.nmReady, 'nenmatsu', '年末調整'], [true, 'lics', '資格・免許'], [true, 'survey', '職員アンケート'], [S.stressRuns.length > 0, 'stress', 'ストレスチェック']] }; })() : null;
   const hubs = [
     { k: 'home', label: 'ホーム', ic: 'home', views: [[true, 'home', 'ホーム']] },
-    { k: 'req', label: '申請・購入', ic: 'doc', badge: bd(w + back, '決裁待ち・差し戻し', w ? '' : 'warn'), views: [[true, 'new', '新しく申請する'], [true, 'list', 'わたしの申請', bd(back, '差し戻し')], [ap, 'wait', '決裁待ち', bd(w, '決裁待ち', '')], [ap, 'done', '決裁した履歴'],
+    { k: 'req', label: '申請・購入', ic: 'doc', badge: bd(w + back, '決裁待ち・差し戻し', w ? '' : 'warn'), views: [[true, 'new', '新しく申請する'], [true, 'list', 'わたしの申請', bd(back, '差し戻し')], [ap, 'wait', '決裁待ち', bd(w, '決裁待ち', '')], [ap, 'done', '決裁した履歴'], [!!S.me.is_boss && !S.me.is_shared, 'sub', '部下の申請'],
       [S.extraReady && (S.me.is_soumu || S.me.is_boss || can('budget')), 'budget', '部署の予算'], [S.flowReady && (S.me.is_soumu || isKeiri() || isShisetsu()), 'buy', '物品購入の一覧'], [true, 'archive', '書類の保管（A4）']], first: ap && w ? 'wait' : 'list' },
     { k: 'work', label: '勤務・勤務予定', ic: 'clock', badge: bd(todo, '確かめること'), views: [[S.workReady, 'work', 'わたしの勤務', bd(todo, '確かめること')], [S.workReady && canTeam(), 'team', '部署の勤務表'], [S.flowReady && (S.me.is_soumu || S.me.is_boss), 'ot', '働き方の見張り']] },
     ...(hr ? [{ k: 'hr', label: '手続き', ic: 'user', badge: bd(hr.n, 'やること'), views: hr.views }] : []),
@@ -1106,7 +1107,7 @@ VIEWS.howto = function () {
     '<b>岡田経理課長</b>（<code>okada</code>）で「全体の一覧」を開くと、<b>稟議・購入</b>（お金・購入と出張・研修）の申請だけが出る。<b>高橋さん</b>（<code>takahashi</code>）の「使える機能」の<b>部署ごとの決まり</b>で、部署ごとに見られる一覧を○で選べる（総務課はすべて）',
     '<b>中村さん</b>で前の申請を開き<b>「写して新しく申請」</b>を押す。物品購入では<b>部署の予算の残り</b>が出る。<b>小林さん</b>の「わたしの勤務」で<b>有給の残りと年5日の取得</b>を見る',
     '<b>総務の青木さん</b>で「組織図」を開き、<b>3階東病棟の井上師長のカードを、1階病棟の看護師長の席へ動かす</b>（2人が入れ替わる）。確定の前に、担当が変わる申請の一覧を見る',
-    '<b>中村さん</b>で物品購入を出すと、金額に関係なく<b>上長 → 事務局長 → 理事長</b>の順に回る（12/5）。回る順番を変えられるのは<b>全体の管理者</b>（<b>高橋さん</b>・<b>青木さん</b>）だけで、「管理」の<b>種類と回る順番</b>で段を並べ替え・足す・外せる',
+    '<b>中村さん</b>で物品購入を出すと、金額に関係なく<b>上長 → 事務局長 → 看護部長 → 理事長</b>の順に回る（12/6）。回る順番を変えられるのは<b>全体の管理者</b>（<b>高橋さん</b>・<b>青木さん</b>）だけで、「管理」の<b>種類と回る順番</b>で段を並べ替え・足す・外せる',
     '<b>岡田経理課長</b>（<code>okada</code>）で「その他」の<b>物品購入の一覧</b>を開くと、<b>決裁の前</b>の物品購入も見られる（見るだけ）。発注・納品・支払いは、この仕組みでは扱わない（今までどおり各部署で）',
     '<b>決裁のあとの訂正</b>（12/5）：訂正を出せるのは<b>申請した本人だけ</b>（上長は見る・承認・差し戻し・却下だけ）で、いつも<b>同じ順番でもう一度決裁</b>。<b>田中さん</b>の「遅刻」（本人が直した）と「試薬用冷蔵庫の修理」（本人が業者の名前を書き足した）を開くと、<b>直したところ（訂正前・訂正後）と理由</b>、訂正の履歴が出る。<b>山本さん</b>（<code>yamamoto</code>）の「中心温度計」は<b>訂正の申請中</b>。<b>総務の青木さん</b>は、ほかの人の申請を直せず、<b>「訂正のお願い」を送るだけ</b>（<b>鈴木さん</b>（<code>suzuki</code>）の時間外にお願いが届いている）。青木さんで「管理」の<b>作業ログ</b>を開くと、だれが・いつ・何をしたかを期間・人・操作でしぼって見られる',
     '<b>斎藤師長</b>（<code>saito</code>）で入ると、<b>回覧</b>が届いている（「見た」を押す）。<b>中村さん</b>は申請中の自分の申請を<b>取り下げ</b>られる。期限が近い申請には「期限」の印が出る',
@@ -1920,6 +1921,26 @@ VIEWS.all = function () {
   ${rows(list, qOn(Q()) ? '条件に当てはまる申請はありません' : '当てはまる申請はありません', { wait: true, dec: true })}${listFoot(list.length, base.length)}</section>`;
 };
 
+// 部下の申請（12/6 あがさん）：上長は、下の部署の人が出した申請をすべて見て探せる（師長は自分の病棟、看護部長は下の病棟すべて）。
+// 見るだけ。直せるのは本人だけ。データの側（is_boss_for）と同じ決め方。理事への報告は入れない。
+const subOf = () => S.ringi.filter(r => r.status !== 'fx' && !T(r.type_id)?.report && r.owner_id !== S.me.id && isBossOf(r.owner_id));
+VIEWS.sub = function () {
+  if (!S.me.is_boss) return VIEWS.home();
+  const all = subOf();
+  const depts = [...new Set(all.map(r => P(r.owner_id).dept))].sort((a, b) => (S.depts.find(x => x.name === a)?.sort ?? 0) - (S.depts.find(x => x.name === b)?.sort ?? 0));
+  const dp = depts.includes(S.subDept) ? S.subDept : '';
+  const mine = dp ? all.filter(r => P(r.owner_id).dept === dp) : all;
+  const f = S.filter;
+  const match = (r, k) => k === 'all' || (k === 'wait' && r.status === 'wait') || (k === 'ok' && r.status === 'ok') || (k === 'back' && ['back', 'no', 'wd'].includes(r.status));
+  const base = mine.filter(r => match(r, f));
+  const list = withQ(base);
+  return `${pageHead('部下の申請', '上長として、下の部署の人が出した申請をすべて見られます（回る順番に入っていない申請も）。言葉や金額で探せます。見るだけで、直せるのは出した本人だけです。')}
+  ${depts.length > 1 ? `<div class="row allcat" role="group" aria-label="部署">${[['', 'すべての部署', all.length], ...depts.map(d => [d, d, all.filter(r => P(r.owner_id).dept === d).length])].map(([k, l, n]) => `<button type="button" class="btn sm ${k === dp ? 'tq' : ''}" aria-pressed="${k === dp}" data-a="subDept" data-k="${esc(k)}">${esc(l)}<span class="num">（${n}）</span></button>`).join('')}</div>` : ''}
+  ${searchBar(mine)}
+  <section class="panel flush">${tabs([['all', 'すべて'], ['wait', '申請中'], ['ok', '決裁済み'], ['back', '差し戻し・却下・取り下げ']].map(([k, l]) => [k, l, mine.filter(r => match(r, k)).length]), f, 'data-filter')}
+  ${rows(list, qOn(Q()) ? '条件に当てはまる申請はありません' : '部下の申請はありません', { wait: true, dec: true })}${listFoot(list.length, base.length)}</section>`;
+};
+
 function fieldInput(fd, val) {
   const id = `fd_${fd.k}`;
   const req = fd.required ? '<span class="req">※必須</span>' : '';
@@ -2017,12 +2038,12 @@ function typeStep(types) {
 // 訂正のとき：「これがこう変わります」を見せて、ふつうの順番でもう一度決裁（12/5）
 function fixRoute(t, amount, owner, filer, details) {
   const ed = S.edit ? R(S.edit) : null;
-  if (!(ed && S.fixMode)) return previewRoute(t.id, amount, owner, filer, details);
+  if (!(ed && S.fixMode)) return previewRoute(t.id, amount, owner, filer, details, ed ? ed.dept_id : null);
   const k = fixKindOf(ed, $('#nfTitle')?.value.trim() || '', $('#nfBody')?.value.trim() || '', amount, details);
   const box = $('#nfFixKind');
   if (box) box.innerHTML = k === 'same' ? `<div class="infobox">${icon('info')}<div><b>まだ直したところがありません</b><span class="sub">直したい項目を変えてください。</span></div></div>`
     : `<div class="infobox">${icon('edit')}<div><b>これがこう変わります</b><span class="sub">訂正は、最初の申請と同じ順番で、もう一度決裁をもらいます。決裁されるまでは、訂正前の形が有効です。</span>${diffTable(fixDiff(ed, { title: $('#nfTitle')?.value.trim() || '', body: $('#nfBody')?.value.trim() || '', amount, details }))}</div></div>`;
-  return previewRoute(t.id, amount, owner, filer, details);
+  return previewRoute(t.id, amount, owner, filer, details, ed.dept_id);
 }
 function confirmHtml() {
   const { ed, t, amount, owner, filer, details } = formState();
@@ -3884,6 +3905,7 @@ document.addEventListener('click', async e => {
   if (a === 'setSave') { const v = parseInt(toHalf($(`#set_${d.k}`)?.value || ''), 10); const u = (S.settings.find(x => x.key === d.k) || {}).unit || '分'; await rpc('set_setting', { p_key: d.k, p_value: Number.isFinite(v) ? v : null }, `${v}${u}に変えました`); return; }
   if (a === 'openDraft') { openDraft(+d.id); return; }
   if (a === 'delDraft') { if (await rpc('delete_draft', { p_id: +d.id }, '下書きを消しました')) { S.drafts = S.drafts.filter(x => x.id !== +d.id); render(); } return; }
+  if (a === 'subDept') { S.subDept = d.k; S.filter = 'all'; render(); return; }
   if (a === 'saveDraft') {
     const x = draftData();
     // 残したあと画面が描き直されても、入れた内容がそのまま残るようにしておく
