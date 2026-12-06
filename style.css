@@ -2407,3 +2407,65 @@ td.nowrap { white-space: nowrap; }
 .exrow b{display:block}
 .exrow .sub{display:block;font-size:13px}
 @media (max-width:760px){.exrow{flex-direction:column;align-items:stretch}.exrow .btn{width:100%}}
+
+/* 承認・差し戻し・却下の前の確かめ（12/7） */
+.askok{position:fixed;inset:0;z-index:9998;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.askok .askbox{background:#fff;border-radius:14px;padding:22px 24px;max-width:480px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(15,23,42,.25);display:grid;gap:12px}
+.askok h2{margin:0;font-size:20px}
+.askok .askbody p{margin:6px 0;line-height:1.7}
+.askok .askkv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+.askok .askkv dt{color:#555;font-size:14px}
+.askok .askkv dd{margin:0;font-weight:600;word-break:break-all}
+.askok .askcm{background:#f4f6f8;border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-all}
+.askok .asklist{margin:0;padding-left:1.2em;line-height:1.7}
+.askok .askbtns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+@media print{.askok{display:none !important}}
+
+/* 明細の「行を足す」：横に広く、薄い青で目立たせる（12/7 あがさん） */
+.rowadd { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0 4px; min-height: 48px; padding: 10px 16px;
+  border: 2px dashed var(--key); border-radius: 8px; background: #e8f1fe; color: var(--key); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.rowadd:hover { background: #d9e6ff; border-style: solid; }
+.rowadd:focus-visible { outline: 3px solid #ffd43d; outline-offset: 2px; }
+.rowadd .ic { width: 22px; height: 22px; }
+.lbl.kessai{background:#fdeeee;color:#c4161c;margin-left:6px}
+
+/* 明細の入力：1品ずつの枠にして、狭い画面では折り返す（12/7 横に長すぎたため） */
+.rcards { display: grid; gap: 8px; }
+.rrow { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, #ccc); border-radius: 8px; background: #fff; }
+.rno { flex: none; width: 28px; height: 28px; margin-top: 24px; border-radius: 50%; background: #eef2f7; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.rcells { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
+.rc { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc .rl { font-size: 13px; font-weight: 700; color: var(--ink-2, #444); }
+.rc input, .rc select { min-height: 40px; padding: 6px 8px; font: inherit; border: 1px solid var(--line-input, #666); border-radius: 6px; width: 100%; box-sizing: border-box; }
+.rc-name { flex: 1 1 100%; }
+.rc-shop, .rc-why { flex: 2 1 10em; }
+.rc-no { flex: 1 1 7em; }
+.rc-qty { flex: 0 1 5em; }
+.rc-price { flex: 1 1 7em; }
+.rc-rate { flex: 0 0 5.5em; }
+.ramt { flex: 1 1 7em; text-align: right; }
+.ramt b { min-height: 40px; display: flex; align-items: center; justify-content: flex-end; font-size: 16px; }
+.rdel { align-self: flex-end; }
+
+/* 組織図：長く不在の席（12/7） */
+.slot.away { background: #fff4f4; }
+.awaytag { margin-left: 6px; font-size: 12px; padding: 0 6px; }
+.awaybtn { margin-top: 4px; font-size: 13px; }
+
+/* 職員を追加する（12/7 監査の大6） */
+.pwshow { border: 2px solid var(--c-ok, #1a7f37); }
+.pwshow .pwtext { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 1.35rem; letter-spacing: .12em; }
+.sttable td .row.wrap { gap: 6px; }
+.sttable tr.muted td { color: var(--c-muted, #666); }
+.stedit { padding: 8px 0; }
+
+/* ログインのときの4けたの番号（12/7） */
+.login.pinbox { display: flex; justify-content: center; grid-template-columns: none; }
+.pinbox .lform { width: min(420px, 100%); margin: 0 auto; }
+.pindots { display: flex; gap: 14px; justify-content: center; margin: 18px 0; }
+.pindots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--c-primary, #0017c1); }
+.pindots span.on { background: var(--c-primary, #0017c1); }
+.pinpad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 14px; }
+.pinpad .btn { min-height: 56px; font-size: .95rem; justify-content: center; padding-inline: 4px; }
+.pinpad .pinkey { font-size: 1.5rem; font-weight: 700; }
+input.masked { -webkit-text-security: disc; }
