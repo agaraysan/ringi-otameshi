@@ -2084,10 +2084,10 @@ VIEWS.new = function () {
       <div class="f wide"><span class="fl">数字のまとめ<span class="opt">なくても大丈夫</span></span><label class="chk"><input type="checkbox" id="nfSum" ${S.repNums ? 'checked' : ''}><span>勤怠と稟議の数字のまとめ（1枚）を付ける：時間外の多い部署・今月の購入の合計・部署の予算の残り</span></label><div id="nfSumBox">${S.repNums ? repSumHtml(S.repNums) : ''}</div></div>`
     : S.flowReady && !ed && !(t.fields || []).some(f => f.k === 'urgent') ? `<label class="f"><span class="fl">決裁の期限<span class="opt">なくても大丈夫</span></span><input id="nfDue" type="date" min="${todayYmd()}" value="${esc(pf && pf.due && pf.due >= todayYmd() ? pf.due : '')}"><span class="hint">この日までに決めてほしいとき。2日前から回る先の人にお知らせが届きます。</span></label>` : ''}
     <div class="f wide"><span class="fl">添付書類<span class="opt">なくても大丈夫</span></span>
-      ${ed && filesOf(ed.id).length ? `<p class="hint" style="margin:0 0 6px">今の添付：${filesOf(ed.id).map(f => esc(fileLabel(f))).join('、')}${fx ? '（元の申請に残ります。訂正の画面からも見られます。足したい書類だけ付けてください）' : '（外すときは申請の画面で）'}</p>` : ''}
+      ${ed && filesOf(ed.id).length ? `<p class="hint" style="margin:0 0 6px">今の添付：${filesOf(ed.id).map(f => esc(fileLabel(f))).join('、')}${fx ? '（元の申請に残ります。訂正の画面からも見られます。足したい書類だけ付けてください）' : '（付けた書類は外せません。足したい書類だけ付けてください）'}</p>` : ''}
       ${!S.filesReady ? '<p class="hint" style="margin:0">添付書類は、まだ準備中です（Supabase への貼り直しが終わると使えます）。</p>' : ''}
       ${slotFd ? `<div id="nfSlots" class="aslots"></div>` : `<label class="filebtn" ${S.filesReady ? '' : 'hidden'}>${icon('clip')}<span>書類・写真を付ける</span><input type="file" id="nfFiles" multiple accept="${ACCEPT}"></label>`}
-      <span class="hint">${slotFd ? `上の「${esc(slotFd.label)}」で選んだ数だけ、付ける欄が出ます。` : ''}${FILE_RULE}</span>
+      <span class="hint">${slotFd ? `上の「${esc(slotFd.label)}」で選んだ数だけ、付ける欄が出ます。` : ''}${FILE_RULE}。出したあとは、付けた書類を外したり差し替えたりできません。</span>
       <ul class="filelist" id="nfPick"></ul><div class="peek" id="peekPick" hidden></div></div>
     </div>
    </section>
@@ -2200,7 +2200,7 @@ function renderSlots() {
     : names.map(nm => { const f = S.pick.find(x => x.slot === nm), o = had.find(x => x.slot === nm), i = S.pick.indexOf(f);
       return `<div class="aslot ${f || o ? 'has' : ''}"><span class="asl">${esc(nm)}<span class="req">※必須</span></span>
         <span class="fn">${f ? `${esc(f.name)}<span class="fs num">${kb(f.size)}</span>` : o ? `${esc(o.name)}<span class="sub">（付けてあります）</span>` : '<span class="muted">まだ付けていません</span>'}</span>
-        ${S.filesReady ? `<label class="btn sm filebtn">${icon('clip')}${f || o ? '付け直す' : '付ける'}<input type="file" class="slotfile" data-slot="${esc(nm)}" accept="${ACCEPT}" hidden></label>` : ''}
+        ${S.filesReady && !o ? `<label class="btn sm filebtn">${icon('clip')}${f ? '付け直す' : '付ける'}<input type="file" class="slotfile" data-slot="${esc(nm)}" accept="${ACCEPT}" hidden></label>` : ''}
         ${f && canPeek(f.name) ? `<button type="button" class="btn sm text" data-a="hPeekPick" data-i="${i}">${icon('eye')}のぞく</button>` : ''}
         ${f ? `<button type="button" class="btn sm" data-a="unpick" data-i="${i}">外す</button>` : ''}</div>`; }).join('');
 }
@@ -2532,23 +2532,24 @@ async function submitForm() {
 // ---- 申請の中身
 function filesCard(r) {
   if (!S.filesReady) return '';
-  if (!canSeeFiles(r)) return `<section class="panel"><h2>添付書類</h2><p class="sub" style="margin:8px 0 0">添付書類を見られるのは、申請した人・回る先の人・回覧された人・総務だけです。</p></section>`;
+  if (!canSeeFiles(r)) return `<section class="panel"><h2>添付書類</h2><p class="sub" style="margin:8px 0 0">添付書類を見られるのは、申請した人・回る先の人・回覧された人と、この申請を見てよい部署の人だけです。</p></section>`;
   const fs = filesOf(r.id), can = canChangeFiles(r);
   const olds = fixBefore(r).flatMap(x => filesOf(x.id).map(f => ({ ...f, from: x })));   // 訂正前の形に付いていた添付（12/5）
   if (!fs.length && !can && !olds.length) return '';
   return `<section class="panel files"><div class="ph2"><h2>添付書類 <span class="sub">${fs.length}件</span></h2>
     ${can ? `<label class="filebtn sm">${icon('new')}<span>書類を足す</span><input type="file" id="dfFiles" data-id="${r.id}" multiple accept="${ACCEPT}"></label>` : ''}</div>
+
     ${fs.length ? `<ul class="filelist">${fs.map(f => `<li>${icon(/^image/.test(f.mime) ? 'img' : 'file')}
       ${f.slot ? `<span class="lbl info sm">${esc(f.slot)}</span>` : ''}<button type="button" class="fn link" data-a="viewFile" data-f="${f.id}">${esc(f.name)}</button>
       <span class="fs num">${kb(f.size)}・${esc(P(f.uploaded_by).name)}・${fmtDay(f.at)}</span>
       ${canPeek(f.name) ? `<button type="button" class="btn sm text" data-a="hPeek" data-f="${f.id}">${icon('eye')}のぞく</button>` : ''}
-      ${can && f.uploaded_by === S.me.id ? `<button type="button" class="btn sm" data-a="rmFile" data-f="${f.id}">外す</button>` : ''}</li>`).join('')}</ul>`
+</li>`).join('')}</ul>`
       : olds.length ? '' : '<p class="sub" style="margin:0">まだありません。見積書やカタログ、写真などを付けられます。</p>'}
     ${olds.length ? `<p class="sub" style="margin:10px 0 4px">訂正前の形に付いている添付</p><ul class="filelist">${olds.map(f => `<li>${icon(/^image/.test(f.mime) ? 'img' : 'file')}
       ${f.slot ? `<span class="lbl info sm">${esc(f.slot)}</span>` : ''}<button type="button" class="fn link" data-a="viewFile" data-f="${f.id}">${esc(f.name)}</button><span class="fs num">${kb(f.size)}・${no(f.from)}</span>
       ${canPeek(f.name) ? `<button type="button" class="btn sm text" data-a="hPeek" data-f="${f.id}">${icon('eye')}のぞく</button>` : ''}</li>`).join('')}</ul>` : ''}
     <div class="peek" id="peek" hidden></div>
-    ${can ? `<p class="hint" style="margin:10px 0 0">${FILE_RULE}。付けたり外したりできるのは、まだだれも承認していない間と、差し戻されている間だけです。</p>` : ''}
+    ${can ? `<p class="hint" style="margin:10px 0 0">${FILE_RULE}。書類を足せるのは、まだだれも承認していない間と、差し戻されている間だけです。付けた書類は、あとから外したり差し替えたりできません（書類を残すため）。間違えたときは、正しい書類を足してください。</p>` : ''}
   </section>`;
 }
 // 決裁のあとの訂正：申請の画面のいちばん上に出す知らせ（12/5）
@@ -4309,12 +4310,6 @@ document.addEventListener('click', async e => {
   if (a === 'soumuToggle') { S.soumuOpen = !S.soumuOpen; render(); return; }
   if (a === 'unpick') { S.pick.splice(+d.i, 1); renderPick(); return; }
   if (a === 'viewFile') { const f = S.files.find(x => x.id === +d.f); if (f) openFile(f); return; }
-  if (a === 'rmFile') {
-    const f = S.files.find(x => x.id === +d.f); if (!f) return;
-    const ok = await rpc('remove_file', { p_id: f.id }, `「${f.name}」を外しました`);
-    if (ok && ok.data) sb.storage.from(BUCKET).remove([ok.data]).then(() => {});
-    return;
-  }
   if (a === 'closeNotes') { S.notesOpen = false; renderNotes(); return; }
   if (a === 'readAll') {
     // 入力の途中でも消えないよう、お知らせの部分だけ描き直す
