@@ -391,8 +391,11 @@ button.fn.link{background:none;border:0;padding:4px 0;text-align:left;color:var(
 .chip b{display:block;font-size:15px}
 .chip.skip{border-style:dashed;border-left-color:var(--gray-300);color:var(--fg3)}
 .chip.skip b{text-decoration:line-through}
-.route .arrow{display:block;font-size:0;height:20px;position:relative}
-.route .arrow::before{content:"";position:absolute;left:24px;top:3px;bottom:3px;width:2px;background:var(--gray-200)}
+.route .arrow{display:block;font-size:22px;line-height:1;font-weight:700;color:var(--key);padding:4px 0 4px 18px}
+.routeline{margin:0 0 12px;padding:10px 12px;background:var(--gray-50);border-radius:8px;font-size:14px;line-height:1.8}
+.routeline .ra{color:var(--key);font-weight:700;margin:0 6px}
+.chip.kes{position:relative;border-left-color:var(--ok-mark);padding-right:52px}
+.kesm{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;border:2px solid var(--back);color:var(--back);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:16px}
 
 .kvt{width:100%;border-collapse:collapse}
 .kvt th{width:168px;padding:14px 24px;font-size:14px;color:var(--fg2);background:var(--gray-50);border-bottom:1px solid var(--line);vertical-align:top;white-space:normal}
@@ -401,7 +404,9 @@ button.fn.link{background:none;border:0;padding:4px 0;text-align:left;color:var(
 .kvt td .sub{display:block}
 .vflow{list-style:none;margin:8px 0 12px;padding:0}
 .vflow li{position:relative;display:flex;gap:12px;padding-bottom:16px}
-.vflow li:not(:last-child)::before{content:"";position:absolute;left:7px;top:22px;bottom:0;width:2px;background:var(--gray-200)}
+.vflow li:not(:last-child)::before{content:"";position:absolute;left:7px;top:22px;bottom:6px;width:2px;background:var(--gray-300)}
+.vflow li:not(:last-child)::after{content:"";position:absolute;left:2px;bottom:0;border:6px solid transparent;border-top:8px solid var(--gray-300);border-bottom:0}
+.vflow li.kes .vd{width:24px;height:24px;margin-top:0;margin-left:-4px;border-color:var(--back);color:var(--back);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border-width:2px}
 .vd{flex:none;width:16px;height:16px;border-radius:50%;border:3px solid var(--key);background:#fff;margin-top:5px}
 .vflow .sub{display:block;line-height:1.4}
 .vflow b{display:block}
@@ -423,10 +428,14 @@ button.fn.link{background:none;border:0;padding:4px 0;text-align:left;color:var(
 .dfacts dd.whowrap .sub{display:inline;font-weight:400;margin-left:4px}
 .dfacts dd.big{font-size:22px;line-height:1.4}
 
-.flow{list-style:none;margin:8px 0 0;padding:0;display:flex}
+.flow{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:row-reverse}
 .flow li{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 6px}
-.flow li:not(:last-child)::after{content:"";position:absolute;top:19px;left:calc(50% + 24px);right:calc(-50% + 24px);height:2px;background:var(--gray-200)}
+.flow li:not(:last-child)::after{content:"";position:absolute;top:19px;right:calc(50% + 24px);left:calc(-50% + 24px);height:2px;background:var(--gray-200)}
 .flow li.done:not(:last-child)::after{background:var(--ok-mark)}
+.flow li:not(:last-child)::before{content:"";position:absolute;top:14px;left:calc(-50% + 18px);border:6px solid transparent;border-right:8px solid var(--gray-300);border-left:0;z-index:1}
+.flow li.done:not(:last-child)::before{border-right-color:var(--ok-mark)}
+.flow li.kes .fd{font-weight:700;font-size:18px}
+.flow li.kes.todo .fd,.flow li.kes.now .fd{border-color:var(--back);color:var(--back)}
 .fd{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;border:2px solid var(--gray-300);background:#fff;color:var(--fg2);line-height:1;flex:none}
 .fd .ic{width:20px;height:20px;stroke-width:2.2}
 .flow li.done .fd{background:var(--ok-mark);border-color:var(--ok-mark);color:#fff}
@@ -447,7 +456,8 @@ button.fn.link{background:none;border:0;padding:4px 0;text-align:left;color:var(
 .infocard{background:var(--wait-bg);border-color:var(--wait-line)}
 .files .filelist{margin-top:4px}
 
-.stamps{display:flex;flex-wrap:wrap;gap:12px}
+.stamps{display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-start;gap:12px}
+.stamps > div.kes .hd{color:var(--back)}
 .stamps > div{width:120px;text-align:center}
 .stamps .hd{font-size:13px;font-weight:700;padding:4px;background:var(--gray-50);border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stamps .bx{height:104px;display:grid;place-items:center;border:1px solid var(--line);border-radius:0 0 8px 8px;font-size:13px;color:var(--fg3);line-height:1.5}
@@ -1016,8 +1026,12 @@ button.pchip:hover{background:var(--key-soft)}
   .dfacts{gap:12px 24px}
   .dfacts dd.big{font-size:20px}
   .flow{flex-direction:column}
+  .flow li:not(:last-child)::after{left:19px}
   .flow li{flex-direction:row;align-items:flex-start;text-align:left;gap:12px;padding:0 0 16px}
-  .flow li:not(:last-child)::after{top:44px;bottom:4px;left:19px;right:auto;width:2px;height:auto}
+  .flow li:not(:last-child)::after{top:44px;bottom:10px;left:19px;right:auto;width:2px;height:auto}
+  .flow li:not(:last-child)::before{top:auto;bottom:2px;right:auto;left:13px;border:6px solid transparent;border-top:8px solid var(--gray-300);border-bottom:0}
+  .stamps{flex-direction:row-reverse}
+  .flow li.done:not(:last-child)::before{border-right-color:transparent;border-top-color:var(--ok-mark)}
   .fb{margin-top:6px}
   .fb .fl{flex-direction:row;align-items:center;flex-wrap:wrap}
   .stamps{gap:8px}
@@ -2349,3 +2363,47 @@ button.link{background:none;border:0;padding:0;color:var(--link);text-decoration
 .nfwho{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .nfwho select{flex:1;min-width:14em}
 .featt th:nth-child(2),.featt td:nth-child(2){width:180px}.featt th:nth-child(3),.featt td:nth-child(3){width:150px}
+
+/* 自分用の印（12/6）：重要・あとで確認・あとで作業する・作業済み。付けた本人にしか見えない */
+.mkbar { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
+.mk { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 10px; border: 1px solid var(--line, #c9c9d1); border-radius: 16px; background: #fff; color: #555; font: inherit; font-size: 14px; cursor: pointer; }
+.mk.sm { min-width: 32px; justify-content: center; padding: 2px 6px; }
+.mk:hover { border-color: #0031d8; }
+.mk:focus-visible { outline: 3px solid #0877d7; outline-offset: 2px; }
+.mk.on { color: #fff; border-color: transparent; }
+.mk-star.on { background: #b78f00; }
+.mk-check.on { background: #0031d8; }
+.mk-todo.on { background: #c04d00; }
+.mk-done.on { background: #197a4b; }
+.mkcard .row { gap: 10px; align-items: center; flex-wrap: wrap; }
+.vbpg { align-items: center; gap: 8px; }
+td.nowrap { white-space: nowrap; }
+/* 届く部署（12/6） */
+.tagrows { display: grid; gap: 6px; }
+.tagrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 10px; border: 1px solid var(--line, #d8d8de); border-radius: 8px; }
+.tagrow label { display: inline-flex; gap: 6px; align-items: center; }
+/* 表の形の欄（明細・捨てる物。12/6） */
+.rowsf .dtable { overflow-x: auto; }
+.rowst input, .rowst select { min-height: 36px; padding: 4px 6px; font: inherit; border: 1px solid var(--line-input, #666); border-radius: 6px; }
+.rowst td, .rowst th { padding: 4px 6px; white-space: nowrap; }
+.rowsmode { gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
+.rowsum { display: inline-flex; gap: 10px; align-items: baseline; }
+.rowsv { width: 100%; font-size: 14px; }
+.rowsv th, .rowsv td { padding: 2px 6px; border-bottom: 1px solid var(--line, #ddd); }
+.rowsv tr.sum td { border-top: 2px solid var(--line-strong, #999); }
+
+/* 添付の欄（見積もり・添付1、2…。12/6）。組織図の .slot とは別の名前 */
+.aslots{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
+.aslot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border:1px dashed var(--gray-300);border-radius:8px;text-align:left}
+.aslot.has{border-style:solid;border-color:var(--line);background:var(--gray-50)}
+.aslot .asl{font-weight:700;min-width:9em}
+.aslot .fn{flex:1;min-width:10em;word-break:break-all}
+.aslot .fs{margin-left:8px;color:var(--fg3);font-size:13px}
+
+/* 書き出し（CSV）（12/6） */
+.exlist{list-style:none;margin:8px 0 12px;padding:0;display:flex;flex-direction:column}
+.exrow{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.exrow > div{flex:1;min-width:0}
+.exrow b{display:block}
+.exrow .sub{display:block;font-size:13px}
+@media (max-width:760px){.exrow{flex-direction:column;align-items:stretch}.exrow .btn{width:100%}}
