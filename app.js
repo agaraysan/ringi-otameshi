@@ -2470,7 +2470,7 @@ function validateForm() {
     if (fd) { const keep = Array.from({ length: n }, (_, i) => slotName(fd, i + 1)); S.pick = S.pick.filter(f => !f.slot || keep.includes(f.slot)); }
     for (let i = 1; fd && i <= n; i++) { const nm = slotName(fd, i);
       if (!S.pick.some(f => f.slot === nm) && !(ed0 && filesOf(ed0.id).some(f => f.slot === nm))) { toast(`「${nm}」の書類を付けてください（付けないときは「${fd.label}」の数を減らしてください）`); return false; } } }
-  if (dval({ details }, 'quote') === '添付した' && !S.pick.length && !(ed0 && filesOf(ed0.id).length)) { toast('見積書を「添付書類」で付けてください（まだないときは「施設管理課・業者に見積もりを頼む」を選びます）'); return false; }
+  if (dval({ details }, 'quote') === '添付した' && !S.pick.length && !(ed0 && filesOf(ed0.id).length)) { toast(slotField(t) ? `見積書を付けてください（「${slotField(t).label}」で数を選ぶと付ける欄が出ます。まだないときは「施設管理課・業者に見積もりを頼む」を選びます）` : '見積書を「添付書類」で付けてください（まだないときは「施設管理課・業者に見積もりを頼む」を選びます）'); return false; }
   if (!$('#nfTitle').value.trim()) { toast('件名を入れてください'); $('#nfTitle').focus(); return false; }
   if (ed0 && S.fixMode) {
     if (!($('#nfFixReason')?.value || '').trim()) { toast('訂正の理由を書いてください'); $('#nfFixReason')?.focus(); return false; }
