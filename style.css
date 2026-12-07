@@ -2469,3 +2469,12 @@ td.nowrap { white-space: nowrap; }
 .pinpad .btn { min-height: 56px; font-size: .95rem; justify-content: center; padding-inline: 4px; }
 .pinpad .pinkey { font-size: 1.5rem; font-weight: 700; }
 input.masked { -webkit-text-security: disc; }
+
+/* 院内メール：患者情報を入れない注意（12/7）。目に入るよう赤で大きめに */
+.mnopt { display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin: 0 0 8px; border: 2px solid var(--back-line); border-left-width: 6px; border-left-color: var(--back); border-radius: 8px; background: var(--back-bg); color: var(--back); }
+.mnopt b { font-size: 16px; font-weight: 700; }
+.mnopt .ic, .mnopt svg { flex: none; width: 20px; height: 20px; }
+.mnopt.big { justify-content: center; padding: 14px 16px; margin: 0 0 16px; }
+.mnopt.big b { font-size: 24px; letter-spacing: .05em; }
+.mnopt.big .ic, .mnopt.big svg { width: 30px; height: 30px; }
+@media (max-width: 760px) { .mnopt.big b { font-size: 19px; } }

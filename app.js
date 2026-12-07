@@ -6057,6 +6057,7 @@ function mailCompose() {
         ${n.to.length > 1 ? (ML.grpName != null ? `<span class="mgsave"><input id="mGrpName" placeholder="名前（例：病棟会のメンバー）" value="${esc(ML.grpName)}" maxlength="40"><button type="button" class="btn sm primary" data-a="mailSaveGroup">残す</button><button type="button" class="btn sm text" data-a="mailGrpCancel">やめる</button></span>` : `<button type="button" class="btn sm text" data-a="mailGrpNew">${icon('new')}今のあて先を残す</button>`) : ''}</div>` : ''}
     ${n.ringi ? `<div class="mringi static">${icon('doc')}申請：${esc(S.ringi.find(r => r.id === n.ringi)?.title || '')}（メールにリンクが付きます）</div>` : ''}
     <label class="f"><span class="fl">件名</span><input id="mSub" maxlength="200" value="${esc(n.subject)}"></label>
+    ${mailNoPtSmall()}
     <label class="f"><span class="fl">本文</span><textarea id="mBody" rows="8">${esc(n.body)}</textarea></label>
     ${mailPickHtml(ML.pick, 'mFile')}
     <div class="mtodoset"><label class="chk"><input type="checkbox" id="mTodo" ${n.todo ? 'checked' : ''}> やることにする（相手の「確認事項」に出て、済んだら「済み」を押してもらいます）</label>
@@ -6072,7 +6073,7 @@ function mailThreadHtml(th, admin) {
       ${admin ? '' : `<button type="button" class="mflag star ${mFlag(th.root, 'star') ? 'on' : ''}" data-a="mailFlag" data-r="${th.root}" data-k="star" aria-pressed="${mFlag(th.root, 'star')}">${icon('star')}大事</button><button type="button" class="mflag later ${mFlag(th.root, 'later') ? 'on' : ''}" data-a="mailFlag" data-r="${th.root}" data-k="later" aria-pressed="${mFlag(th.root, 'later')}">${icon('clock')}${mFlag(th.root, 'later') ? 'あとで確認（済んだら外す）' : 'あとで確認'}</button>`}</div>
     <div class="peek" id="mailPeek" hidden></div>
     ${th.list.map(m => mailMsgHtml(m, admin ? (ML.adm.mail_to || []).filter(t => t.mail_id === m.id) : mTo(m.id), admin)).join('')}
-    ${admin ? '' : `<div class="mreply"><textarea id="mrBody" rows="3" placeholder="返信を書く">${esc(ML.rp.body)}</textarea>${mailPickHtml(ML.rpPick, 'mrFile')}
+    ${admin ? '' : `<div class="mreply">${mailNoPtSmall()}<textarea id="mrBody" rows="3" placeholder="返信を書く">${esc(ML.rp.body)}</textarea>${mailPickHtml(ML.rpPick, 'mrFile')}
       <div class="row"><button type="button" class="btn primary" data-a="mailReply" data-all="0">${icon('send')}返信</button>${parties.length > 1 ? `<button type="button" class="btn" data-a="mailReply" data-all="1">全員に返信（${parties.length}人）</button>` : ''}</div></div>`}</section>`;
 }
 function mailListHtml(ths, open, admin) {
@@ -6090,6 +6091,10 @@ function mailSearch(all, q, span) {
 function mailDraftList(ds) {
   return ds.length ? `<ul class="mlist">${ds.map(d => { const x = d.data || {}; return `<li><button type="button" class="mli ${ML.draftId === d.id ? 'on' : ''}" data-a="mailDraftOpen" data-id="${d.id}"><span class="mlw"><span class="mlt"><b>${esc((x.to || []).length || (x.depts || []).length ? `あて：${mNames(x.to || [])}${(x.depts || []).length ? `・${(x.depts || []).map(id => deptById(id)?.name || '').join('・')}` : ''}` : 'あて先なし')}</b><span class="sub num">${fmtAt(d.updated_at)}</span></span><span class="mls">${esc(x.subject || '（件名なし）')}</span><span class="mlb sub">${esc((x.body || '').replace(/\s+/g, ' ').slice(0, 60))}</span></span></button></li>`; }).join('')}</ul>` : emptyArt('下書きはありません');
 }
+// 院内メールに患者の情報を書かせない注意（12/7 あが「大きめに」）。メールの画面のいちばん上と、書く欄・返信の欄のすぐ上に出す
+const MAIL_NOPT = '患者情報を入れないで下さい';
+const mailNoPtBig = () => `<div class="mnopt big" role="note">${icon('warn')}<b>${MAIL_NOPT}</b></div>`;
+const mailNoPtSmall = () => `<div class="mnopt" role="note">${icon('warn')}<b>${MAIL_NOPT}</b></div>`;
 VIEWS.mail = function () {
   if (!S.mailReady) return `${pageHead('院内メール', '')}${guide('院内メールは、表の貼り直しのあとから使えます。')}`;
   const all = mailThreads(), q = ML.q.trim();
@@ -6105,6 +6110,7 @@ VIEWS.mail = function () {
     S.notices.forEach(n => { if (n.link === 'mail:' + r) n.is_read = true; }); setTimeout(() => { renderBell(); }, 0); }
   const right = ML.nw ? mailCompose() : th ? mailThreadHtml(th) : `<section class="panel mempty">${emptyArt('左の一覧からメールを選んでください')}</section>`;
   return `${pageHead('院内メール', '', `<button class="btn primary" type="button" data-a="mailNew">${icon('mail')}新しく書く</button>`)}
+  ${mailNoPtBig()}
   <div class="mailw ${ML.nw || th ? 'has-open' : ''}"><section class="panel flush mleft">
     <div class="msearch">${icon('search')}<input id="mQ" placeholder="件名・本文・相手・ファイル名で探す" value="${esc(ML.q)}"><select id="mSpan" aria-label="期間">${[['', 'いつでも'], ['7', '1週間'], ['30', '1か月'], ['90', '3か月'], ['365', '1年']].map(([v, l]) => `<option value="${v}" ${span === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     ${searching ? `<p class="sub mqh">${q ? `「${esc(q)}」` : ''}${span ? `${q ? '・' : ''}${{ 7: '1週間', 30: '1か月', 90: '3か月', 365: '1年' }[span]}以内` : ''}で ${ths.length}件（受け取った・送った すべてから）${q || span ? `<button type="button" class="btn text sm" data-a="mailSearchClear">やめる</button>` : ''}</p>` : tabs([['in', '受け取った', inT.filter(t => t.list.some(mUnreadTo)).length || null], ['todo', 'たのまれた', todoT.length || null], ['later', 'あとで', laterT.length || null], ['star', '大事', null], ['out', '送った', null], ['draft', '下書き', drafts.length || null]], ML.tab, 'data-a="mailTab" data-t')}
