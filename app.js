@@ -2028,7 +2028,7 @@ function qMatch(r, q) {
 function searchBar(list) {
   const q = Q();
   const types = [...new Set(list.map(r => r.type_name))];
-  // 購入の区分（新しく買う・修理…）。種類で決めた順に並べる
+  // 購入の区分（新規購入・修理…）。種類で決めた順に並べる
   const kOpts = S.types.flatMap(x => x.fields || []).find(f => f.k === 'kubun')?.options || [];
   const kHas = [...new Set(list.map(kubunOf).filter(Boolean))];
   const kubuns = [...kOpts.filter(k => kHas.includes(k)), ...kHas.filter(k => !kOpts.includes(k))];
@@ -2215,7 +2215,7 @@ VIEWS.new = function () {
   (t.fields || []).filter(fd => fd.k === 'place' && !vals[fd.k] && (fd.options || []).includes(P(S.me.id).dept)).forEach(fd => vals[fd.k] = P(S.me.id).dept);
   const fieldsHtml = `<div class="wide form" id="nfFields">${(t.fields || []).map(fd => fieldInput(fd, vals[fd.k])).join('')}</div>`;
   const amountHtml = `<label class="f" id="nfAmountWrap"><span class="fl">金額（円・税込）</span><input id="nfAmount" inputmode="numeric" value="${ed && ed.amount != null ? ed.amount : pf && pf.amount != null ? pf.amount : ''}" placeholder="例：98000"><span class="hint">消費税を含めた金額（税込）で入れてください。10万円・100万円などの境目も税込で決まります。お金がかからない場合は空のままで大丈夫です。</span></label>`;
-  const titleHtml = `<label class="f wide"><span class="fl">件名<span class="req">※必須</span></span><input id="nfTitle" value="${esc(ed ? ed.title : pf && pf.title ? pf.title : '')}" placeholder="${t.title_first ? '例：院内接遇研修の開催' : '例：鉛筆の購入'}">${(t.fields || []).some(fd => fd.kind === 'rows' && fd.total) ? '<span class="hint">明細の1行目の品名から自動で入ります（2品目からは「ほか〇品」）。書き直すこともできます。</span>' : ''}</label>
+  const titleHtml = `<label class="f wide"><span class="fl">件名<span class="req">※必須</span></span><input id="nfTitle" value="${esc(ed ? ed.title : pf && pf.title ? pf.title : '')}" placeholder="${tcode(t) === 'buy' ? '例：車いすの購入' : t.title_first ? '例：院内接遇研修の開催' : '例：鉛筆の購入'}">${(t.fields || []).some(fd => fd.kind === 'rows' && fd.total) ? '<span class="hint">明細の1行目の品名から自動で入ります（2品目からは「ほか〇品」）。書き直すこともできます。</span>' : ''}</label>
     <div class="wide" id="nfSimilar"></div>`;
   const slotFd = slotField(t);
   return `
