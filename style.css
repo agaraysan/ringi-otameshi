@@ -2478,3 +2478,20 @@ input.masked { -webkit-text-security: disc; }
 .mnopt.big b { font-size: 24px; letter-spacing: .05em; }
 .mnopt.big .ic, .mnopt.big svg { width: 30px; height: 30px; }
 @media (max-width: 760px) { .mnopt.big b { font-size: 19px; } }
+/* 12/10 事務局長の「理事長に一任」：印ではないので、丸い印の形にしない */
+.ichi{width:72px;height:52px;border:2px dashed var(--gray-536);border-radius:6px;color:var(--gray-700);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;line-height:1.1}
+.ichi .n{font-size:16px;letter-spacing:.1em}
+.ichi .d{font-size:10px;font-weight:400;margin-top:2px}
+.ichiskip{font-size:11px;color:var(--gray-600)}
+.printdoc .ichi{width:17mm;height:12mm;border-width:1.2pt}
+.printdoc .ichi .n{font-size:10pt}
+.printdoc .ichi .d{font-size:6.5pt}
+.printdoc .ichiskip{font-size:7pt}
+.flow li.skip .fd{border-style:dashed;color:var(--gray-536)}
+.flow li.skip .fw,.flow li.skip .fl{color:var(--gray-536)}
+/* まとめて承認・決裁の確かめ：申請者の名前で見分ける表（12/10） */
+.askok .asktbl{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 8px}
+.askok .asktbl th{font-size:12px;color:#555;font-weight:400;text-align:left;padding:4px 6px;border-bottom:1px solid var(--gray-200)}
+.askok .asktbl td{padding:6px;border-bottom:1px solid var(--gray-100);vertical-align:top}
+.askok .asktbl td:first-child{font-weight:700;white-space:nowrap}
+.askok .asktbl .r{text-align:right;white-space:nowrap}

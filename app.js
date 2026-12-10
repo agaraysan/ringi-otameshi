@@ -271,6 +271,14 @@ const names = ids => ids.map(i => P(i).name).join('・');
 const sanNames = ids => ids.map(i => P(i).name + 'さん').join('・');
 const filesOf = rid => S.files.filter(f => f.ringi_id === rid).sort((a, b) => a.id - b.id);
 const stampedAny = r => routeOf(r.id).some(x => x.stamped_by);
+// 12/10 あがさん：事務局長だけの「理事長に一任」。事務局長の段で、あとに理事長の段があるときだけ。返すのは飛んでいく先（理事長の段）
+const postIdsNamed = nm => S.posts.filter(p => p.name === nm).map(p => p.id);
+const canIchinin = r => {
+  const c = cur(r); if (!c || c.mode !== 'any' || !c.approver_ids.includes(S.me.id)) return null;
+  if (!S.posts.some(p => p.holder_id === S.me.id && p.name === '事務局長')) return null;
+  const jk = postIdsNamed('事務局長'); if (!(c.label.includes('事務局長') || (c.posts || []).some(x => jk.includes(x)))) return null;
+  const rj = postIdsNamed('理事長'); return routeOf(r.id).find(x => x.step_no > c.step_no && (x.posts || []).some(p => rj.includes(p))) || null;
+};
 // 部署の共用アカウントは、同じ部署の人の申請を「その人として」扱う（12/5）
 const actsFor = sid => sid === S.me.id || (!!S.me.is_shared && !P(sid).is_shared && P(sid).dept_id === S.me.dept_id);
 const isMine = r => r.owner_id === S.me.id || r.filer_id === S.me.id || (!!S.me.is_shared && actsFor(r.owner_id));
@@ -782,16 +790,20 @@ const waitDays = r => Math.max(0, Math.floor((Date.now() - new Date(r.updated_at
 const isApprover = () => S.posts.some(p => p.holder_id === S.me.id) || S.route.some(x => x.approver_ids.includes(S.me.id)) || todayAway().some(a => a.deputy_id === S.me.id);
 const curText = r => { const c = cur(r); return c ? `いま ${sanNames(pendingOf(r, c))}の番（${c.mode === 'all' ? '全員の確認・' : ''}${waitDays(r)}日）${awayNote(c.approver_ids) ? '。' + awayNote(c.approver_ids) : ''}` : ''; };
 const amountOf = r => r.amount != null && T(r.type_id)?.use_amount ? yen(r.amount) : '';
-const canBulk = r => myTurn(r) && !T(r.type_id)?.use_amount;
+// まとめて承認（12/10 あがさん）：理事長・診療支援局長・事務局長の3人だけ。種類は問わない。ほかの人（師長など）は1件ずつ
+const BULK_POSTS = ['理事長', '診療支援局長', '事務局長'];
+const amBulk = () => S.posts.some(p => p.holder_id === S.me.id && BULK_POSTS.includes(p.name));
+const canBulk = r => amBulk() && myTurn(r);
 
 // 一覧の表。opts: wait（待ちの日数）, bulk（まとめて承認のチェック）, dec（決裁日）
 function rows(list, empty, opts = {}) {
   if (!list.length) return emptyArt(empty);
   const col = (k, h, cls = '') => opts[k] === false ? '' : `<th class="${cls}">${h}</th>`;
   return `<div class="dtable"><table><thead><tr>
-    ${opts.bulk ? `<th class="c-ck"><span class="vh">選ぶ</span></th>` : ''}${opts.wait ? '<th>待ち</th>' : ''}<th>申請者</th><th>件名</th><th class="r">金額（税込）</th><th>申請日</th>${opts.dec ? '<th>決裁日</th>' : ''}<th>状況</th></tr></thead><tbody>
+    ${opts.bulk ? (() => { const ok = list.filter(canBulk), allOn = ok.length > 0 && ok.every(x => S.sel.has(x.id));   // 全部チェック／全部外す（12/10 あがさん）
+      return `<th class="c-ck">${ok.length ? `<input type="checkbox" class="bkall" data-ids="${ok.map(x => x.id).join(',')}" ${allOn ? 'checked' : ''} title="${allOn ? '全部外す' : '全部チェック'}" aria-label="${allOn ? '全部外す' : '全部チェック'}">` : '<span class="vh">選ぶ</span>'}</th>`; })() : ''}${opts.wait ? '<th>待ち</th>' : ''}<th>申請者</th><th>件名</th><th class="r">金額（税込）</th><th>申請日</th>${opts.dec ? '<th>決裁日</th>' : ''}<th>状況</th></tr></thead><tbody>
   ${list.map(r => { const nf = filesOf(r.id).length; const wd = waitDays(r); return `<tr class="li click ${opts.bulk && S.sel.has(r.id) ? 'sel' : ''}" data-open="${r.id}" tabindex="0">
-    ${opts.bulk ? `<td class="c-ck">${canBulk(r) ? `<input type="checkbox" class="bk" data-id="${r.id}" ${S.sel.has(r.id) ? 'checked' : ''} aria-label="${esc(r.title)} を選ぶ">` : `<input type="checkbox" disabled title="お金のかかる申請は、1件ずつ中身を見て承認します" aria-label="まとめて承認できません">`}</td>` : ''}
+    ${opts.bulk ? `<td class="c-ck">${canBulk(r) ? `<input type="checkbox" class="bk" data-id="${r.id}" ${S.sel.has(r.id) ? 'checked' : ''} aria-label="${esc(r.title)} を選ぶ">` : `<input type="checkbox" disabled title="この申請は、まとめて承認できません" aria-label="まとめて承認できません">`}</td>` : ''}
     ${opts.wait ? `<td class="c-wait num ${r.status === 'wait' && wd >= 3 ? 'late' : ''}">${r.status === 'wait' ? wd + '日' : '—'}</td>` : ''}
     <td class="c-who"><span class="whowrap">${avatar(r.owner_id, 'sm')}<span>${esc(P(r.owner_id).name)}<span class="sub">${esc(P(r.owner_id).dept)}</span></span></span></td>
     <td class="c-ttl"><span class="tlink">${esc(r.title)}</span>${opts.wait && r.status === 'wait' && finalsHere(r) && pendingOf(r, cur(r)).includes(S.me.id) ? '<span class="lbl kessai">決裁</span>' : ''}<span class="sub">${esc(r.type_name)}${kubunOf(r) ? `・${esc(kubunOf(r))}` : ''}${dueTag(r)}${nf ? `<span class="fcount">${icon('clip')}添付 ${nf}</span>` : ''}${viaText(r) ? `・${esc(viaText(r))}` : ''}${fixTags(r)}${opts.wait && proxyFor(r) ? `<span class="lbl info sm">${esc(P(proxyFor(r)).name)}さんの代わり</span>` : ''}</span></td>
@@ -1095,10 +1107,10 @@ function inbox(withMinis) {
   ${withMinis ? '' : summary([['inbox', 'turn', OKW() + '待ち', all.length, 'data-a="noop"'], ['clock', 'back', '3日以上待っている', late, 'data-a="noop"'], ['check', 'ok', '今月 決裁した', doneMonth, isApprover() ? 'data-nav="done"' : '']])}
   <section class="panel flush">
     ${tabs([['all', 'すべて', all.length], ...groups.filter(g => g !== 'その他' || all.some(r => grp(r) === g)).map(g => [g, g, all.filter(r => grp(r) === g).length])], S.inboxTab, 'data-ibt')}
-    ${rows(list, `いま、あなたの${OKW()}を待っている申請はありません`, { wait: true, bulk: true })}
-    ${S.sel.size ? `<div class="bulk"><span><b class="num">${S.sel.size}件</b>を選んでいます（休み・勤務の申請は、まとめて承認できます）</span><span class="sp"></span>
-      <button class="btn text" type="button" data-a="clearSel">選ぶのをやめる</button><button class="btn primary" type="button" data-a="bulkApprove">${icon('check')}選んだ${S.sel.size}件を承認する</button></div>`
-      : list.some(canBulk) ? `<p class="bulkhint">${icon('info')}休み・勤務の申請は、左のチェックを付けるとまとめて承認できます。お金のかかる申請は、1件ずつ中身を見て承認します。</p>` : ''}
+    ${rows(list, `いま、あなたの${OKW()}を待っている申請はありません`, { wait: true, bulk: amBulk() })}
+    ${S.sel.size ? `<div class="bulk"><span><b class="num">${S.sel.size}件</b>を選んでいます</span><span class="sp"></span>
+      ${list.filter(canBulk).some(x => !S.sel.has(x.id)) ? `<button class="btn text" type="button" data-a="bulkAll">ここに出ている${list.filter(canBulk).length}件をすべて選ぶ</button>` : ''}<button class="btn text" type="button" data-a="clearSel">選ぶのをやめる</button><button class="btn primary" type="button" data-a="bulkApprove">${icon('check')}選んだ${S.sel.size}件を${[...S.sel].map(R).filter(Boolean).every(finalsHere) ? '決裁' : '承認'}する</button></div>`
+      : list.some(canBulk) ? `<p class="bulkhint">${icon('info')}左のチェックを付けると、まとめて承認できます。<button class="btn sm" type="button" data-a="bulkAll">ここに出ている${list.filter(canBulk).length}件をすべて選ぶ</button>　中身を見たい申請は、行を押すと開きます。</p>` : ''}
   </section>
   ${stuck.length ? `<section class="panel flush"><div class="panel-h"><h2>止まっている申請（3日以上）</h2><span class="sub">いまの段の人へ、自動で催促のお知らせが届きます（1日1回）</span></div>${rows(stuck, '', { wait: true })}</section>` : ''}
   ${withMinis === 'alt' ? '' : withMinis ? myReqMini() + howtoTip() : ''}`;
@@ -1285,19 +1297,19 @@ VIEWS.howto = function () {
   const steps = [
     '<b>職員の中村さん</b>（<code>nakamura</code>）で入り、「申請する」から<b>物品購入</b>を出す。金額を10万円（税込）より下げると<b>院長の段が外れる</b>のを見る',
     '<b>井上師長</b>（<code>inoue</code>）か<b>鈴木副師長</b>（<code>suzuki</code>）で入り、「承認待ち」から承認する。<b>どちらか1人</b>が押せば次へ進む',
-    '<b>森事務局長</b>（<code>keiri2</code>）で入り、コメントを付けて<b>差し戻す</b>',
+    '<b>森事務局長</b>（<code>keiri1</code>）で入り、コメントを付けて<b>差し戻す</b>',
     'もう一度<b>中村さん</b>で入り、差し戻された申請を<b>直して出し直す</b>（最初の段から回り直す）',
     '<b>小林さん</b>（<code>kobayashi</code>）で<b>有給休暇</b>や<b>遅刻・早退届</b>を出す。<b>井上師長</b>で入ると、チェックを付けて<b>まとめて承認</b>できる。決裁されると、届く部署（財務部総務）の受け箱に入る',
-    '<b>井上師長</b>で入り、<b>親睦会（慶弔）を中村さんの代わりに申請</b>する（代わりに出せるのは上長だけ）。<b>全体の管理者の管理 太郎</b>（<code>keiri3</code>）は「種類と回る順番」で回る順番や<b>届く部署</b>を変えられる',
+    '<b>井上師長</b>で入り、<b>親睦会（慶弔）を中村さんの代わりに申請</b>する（代わりに出せるのは上長だけ）。<b>全体の管理者の管理 太郎</b>（<code>keiri4</code>）は「種類と回る順番」で回る順番や<b>届く部署</b>を変えられる',
     '<b>中村さん</b>で「わたしの勤務」を開き、<b>出勤する</b>を押す。3日前の<b>退勤が遅い日（ずれ）</b>の「時間外（事後）を申請する」から申請を出す（日にちや時刻は入った状態で開く）',
     '<b>井上師長</b>で「その他」の<b>部署の勤務</b>を開き、確かめることがある人を見る。中村さんの事後の申請を承認すると、中村さんの勤務の記録に「時間外」と出る（財務部総務の<b>青木さん</b>の受け箱にも届く）',
     '<b>清水さん</b>（<code>shimizu</code>）で「わたしの勤務」を開き、<b>退勤の打刻もれ</b>から「打刻の修正」を申請する。<b>小林さん</b>はいま勤務中なので、<b>退勤する</b>を押せる',
     '<b>管理 太郎</b>で「全体の一覧」から<b>言葉や金額で探し</b>、<b>Excelで開ける形で書き出す</b>。3日以上止まっている申請には、<b>自動で催促のお知らせ</b>が届いている',
-    '<b>岡田経理課長</b>（<code>keiri1</code>）で「財務部経理の受け箱」を開くと、経理に<b>届く部署</b>が付いた種類（物品購入・一般の稟議など）だけが出る。★などの<b>自分用の印</b>も付けられる。はじめはどの部署にも管理の機能は付いていない。<b>管理 太郎</b>が「使える機能」の<b>部署ごとの決まり</b>で、部署ごとに付けていく',
+    '<b>岡田経理課長</b>（<code>keiri2</code>）で「財務部経理の受け箱」を開くと、経理に<b>届く部署</b>が付いた種類（物品購入・一般の稟議など）だけが出る。★などの<b>自分用の印</b>も付けられる。はじめはどの部署にも管理の機能は付いていない。<b>管理 太郎</b>が「使える機能」の<b>部署ごとの決まり</b>で、部署ごとに付けていく',
     '<b>中村さん</b>で前の申請を開き<b>「写して新しく申請」</b>を押す。物品購入では<b>部署の予算の残り</b>が出る。<b>小林さん</b>の「わたしの勤務」で<b>有給の残りと年5日の取得</b>を見る',
     '<b>管理 太郎</b>で「組織図」を開き、<b>3階病棟の井上師長のカードを、2階病棟の看護師長の席へ動かす</b>（2人が入れ替わる）。確定の前に、担当が変わる申請の一覧を見る',
-    '<b>中村さん</b>で物品購入を出すと、金額に関係なく<b>上長 → 事務局長 → 看護部長 → 理事長</b>の順に回る（12/6）。回る順番を変えられるのは<b>全体の管理者</b>（<b>管理 太郎</b>）だけで、「管理」の<b>種類と回る順番</b>で段を並べ替え・足す・外せる',
-    '<b>岡田経理課長</b>（<code>keiri1</code>）で「その他」の<b>物品購入の一覧</b>を開くと、<b>決裁の前</b>の物品購入も見られる（見るだけ）。発注・納品・支払いは、この仕組みでは扱わない（今までどおり各部署で）',
+    '<b>中村さん</b>で物品購入を出すと、金額に関係なく<b>上長 → 事務局長 → 診療支援局長 → 理事長</b>の順に回る（12/6）。回る順番を変えられるのは<b>全体の管理者</b>（<b>管理 太郎</b>）だけで、「管理」の<b>種類と回る順番</b>で段を並べ替え・足す・外せる',
+    '<b>岡田経理課長</b>（<code>keiri2</code>）で「その他」の<b>物品購入の一覧</b>を開くと、<b>決裁の前</b>の物品購入も見られる（見るだけ）。発注・納品・支払いは、この仕組みでは扱わない（今までどおり各部署で）',
     '<b>決裁のあとの訂正</b>（12/5）：訂正を出せるのは<b>申請した本人だけ</b>（上長は見る・承認・差し戻し・却下だけ）で、いつも<b>同じ順番でもう一度決裁</b>。<b>田中さん</b>の「遅刻」（本人が直した）と「試薬用冷蔵庫の修理」（本人が業者の名前を書き足した）を開くと、<b>直したところ（訂正前・訂正後）と理由</b>、訂正の履歴が出る。<b>山本さん</b>（<code>yamamoto</code>）の「中心温度計」は<b>訂正の申請中</b>。<b>管理 太郎</b>も、ほかの人の申請を直せず、<b>「訂正のお願い」を送るだけ</b>。管理 太郎で「管理」の<b>作業ログ</b>を開くと、だれが・いつ・何をしたかを期間・人・操作でしぼって見られる',
     '<b>斎藤師長</b>（<code>saito</code>）で入ると、<b>回覧</b>が届いている（「見た」を押す）。<b>中村さん</b>は申請中の自分の申請を<b>取り下げ</b>られる。期限が近い申請には「期限」の印が出る',
     '<b>田中さん</b>（<code>tanaka</code>）で「出張 学会（大阪）」を開き、「旅行代理店への手配」で<b>依頼書のPDFを保存して、メールを開く</b>（宛先・件名・本文が入ったメールが開く。架空の宛先なので送らないでください）。FAX用の印刷もできる。<b>管理 太郎</b>は「その他」の「旅行代理店」で宛先を足す・直せる',
@@ -2111,7 +2123,7 @@ VIEWS.all = function () {
   ${rows(list, qOn(Q()) ? '条件に当てはまる申請はありません' : '当てはまる申請はありません', { wait: true, dec: true })}${listFoot(list.length, base.length)}</section>`;
 };
 
-// 部下の申請（12/6 あがさん）：上長は、下の部署の人が出した申請をすべて見て探せる（師長は自分の病棟、看護部長は下の病棟すべて）。
+// 部下の申請（12/6 あがさん）：下の部署の人が出した申請を探せる。12/10 あがさん：出るのは、いま自分の番のものと自分を通ったものだけ（データの側で決める）。
 // 見るだけ。直せるのは本人だけ。データの側（is_boss_for）と同じ決め方。理事への報告は入れない。
 const subOf = () => S.ringi.filter(r => r.status !== 'fx' && !T(r.type_id)?.report && r.owner_id !== S.me.id && isBossOf(r.owner_id));
 VIEWS.sub = function () {
@@ -2124,7 +2136,7 @@ VIEWS.sub = function () {
   const match = (r, k) => k === 'all' || (k === 'wait' && r.status === 'wait') || (k === 'ok' && r.status === 'ok') || (k === 'back' && ['back', 'no', 'wd'].includes(r.status));
   const base = mine.filter(r => match(r, f));
   const list = withQ(base);
-  return `${pageHead('部下の申請', '上長として、下の部署の人が出した申請をすべて見られます（回る順番に入っていない申請も）。言葉や金額で探せます。見るだけで、直せるのは出した本人だけです。')}
+  return `${pageHead('部下の申請', '下の部署の人が出した申請のうち、いまあなたの番のものと、あなたを通ったもの（印・差し戻し・却下）が出ます。言葉や金額で探せます。見るだけで、直せるのは出した本人だけです。')}
   ${depts.length > 1 ? `<div class="row allcat" role="group" aria-label="部署">${[['', 'すべての部署', all.length], ...depts.map(d => [d, d, all.filter(r => P(r.owner_id).dept === d).length])].map(([k, l, n]) => `<button type="button" class="btn sm ${k === dp ? 'tq' : ''}" aria-pressed="${k === dp}" data-a="subDept" data-k="${esc(k)}">${esc(l)}<span class="num">（${n}）</span></button>`).join('')}</div>` : ''}
   ${searchBar(mine)}
   <section class="panel flush">${tabs([['all', 'すべて'], ['wait', '申請中'], ['ok', '決裁済み'], ['back', '差し戻し・却下・取り下げ']].map(([k, l]) => [k, l, mine.filter(r => match(r, k)).length]), f, 'data-filter')}
@@ -2784,7 +2796,7 @@ function detail(r) {
     ${c.mode === 'all' ? `<p class="sub" style="margin:4px 0 0">この段は<b>合議</b>です。${esc(names(c.approver_ids))} の全員が確認すると次へ進みます。${c.approver_ids.some(x => signedBy(r, x)) ? `確認済み：${esc(names(c.approver_ids.filter(x => signedBy(r, x))))}。` : ''}</p>`
       : c.approver_ids.length > 1 ? `<p class="sub" style="margin:4px 0 0">この段は ${esc(names(c.approver_ids))} のどなたか1人が承認すると次へ進みます。</p>` : ''}
     <label class="f" style="margin-top:14px"><span class="fl">コメント</span><textarea id="cm" rows="2" placeholder="例：見積もりを2社分そろえてください"></textarea><span class="phr">${CM_PHRASES.map(t => `<button type="button" class="chipbtn" data-a="cmPhrase" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</span><span class="hint">承認のときはなくても大丈夫です。差し戻し・却下のときは理由を書いてください。</span></label>
-    <div class="actbar inpanel"><button class="btn primary" type="button" data-a="approve" data-id="${r.id}">${icon('check')}${c.mode === 'all' ? '確認した（合議）' : '承認する'}</button><button class="btn" type="button" data-a="back" data-id="${r.id}">${icon('undo')}差し戻す</button><span class="sp"></span><button class="btn text danger" type="button" data-a="reject" data-id="${r.id}">却下する</button></div></section>`;
+    <div class="actbar inpanel"><button class="btn primary" type="button" data-a="approve" data-id="${r.id}">${icon('check')}${c.mode === 'all' ? '確認した（合議）' : '承認する'}</button><button class="btn" type="button" data-a="back" data-id="${r.id}">${icon('undo')}差し戻す</button>${!pxy && canIchinin(r) ? `<button class="btn" type="button" data-a="ichinin" data-id="${r.id}">${icon('send')}理事長に一任</button>` : ''}<span class="sp"></span><button class="btn text danger" type="button" data-a="reject" data-id="${r.id}">却下する</button></div></section>`;
   } else if (c) {
     action = `<section class="panel infocard"><p style="margin:0"><b>いま ${esc(sanNames(pendingOf(r, c)))}の${c.mode === 'all' ? '確認の' : ''}番です</b>（${esc(c.label)}${c.mode === 'all' ? '・合議' : ''}・${waitDays(r)}日）。${c.mode === 'all' && c.approver_ids.some(x => signedBy(r, x)) ? `${esc(names(c.approver_ids.filter(x => signedBy(r, x))))}は確認済み。` : ''}${route.some(x => x.approver_ids.includes(S.me.id) && x.step_no > r.stage) ? 'あなたの番はこのあとです。' : ''}</p>
     ${awayNote(c.approver_ids) ? `<p class="sub" style="margin:6px 0 0">${icon('swap')} ${esc(awayNote(c.approver_ids))}。</p>` : ''}
@@ -2826,7 +2838,7 @@ function detail(r) {
   ];
   if (t?.report) { const i = kv.findIndex(x => x[0] === '決裁日'); if (i >= 0) kv.splice(i, 1); const j = kv.findIndex(x => x[0] === '決裁の期限'); if (j >= 0) kv[j][0] = '理事会の日'; }
   // 承認の流れ（申請 → 各段 → 決裁）を横に並べた図
-  const stateOf = i => route[i].stamped_by ? 'done' : (c && i === r.stage) ? 'now' : ((r.status === 'back' || r.status === 'no') && i === r.stage) ? 'stop' : 'todo';
+  const stateOf = i => route[i].ichinin === 'skip' ? 'skip' : route[i].stamped_by ? 'done' : (c && i === r.stage) ? 'now' : ((r.status === 'back' || r.status === 'no') && i === r.stage) ? 'stop' : 'todo';
   const node = (st, mark, label, who, when, tag = '') => `<li class="${st}"><span class="fd">${mark}</span><div class="fb"><div class="fl">${label}${tag}</div><div class="fw">${who}</div>${when ? `<div class="ft num">${when}</div>` : ''}</div></li>`;
   // 段ごとにかかった日数（前の段が終わってから、この段が終わるまで）と、申請からの日数（12/1）
   const span = (a, b) => { const d = Math.floor((Date.parse(b) - Date.parse(a)) / DAY); return d <= 0 ? 'その日のうち' : `${d}日`; };
@@ -2838,9 +2850,9 @@ function detail(r) {
     : `申請から <b>${totalD}日</b>${cNow ? `・いま <b>${esc(cNow.label)}</b> で <b>${waitDays(r)}日</b> 止まっています` : ''}`}</p>`;
   const flow = `${daysLine}<ol class="flow">
     ${node('done', icon('send'), '申請', esc(owner.name), fmtAt(r.created_at))}
-    ${route.map((s, i) => { const st = stateOf(i), fin = i === route.length - 1 && !t?.report; return node(st + (fin ? ' kes' : ''), fin && st !== 'stop' ? '決' : st === 'done' ? icon('check') : st === 'stop' ? '!' : i + 1,
+    ${route.map((s, i) => { const st = stateOf(i), fin = i === route.length - 1 && !t?.report; return node(st + (fin ? ' kes' : ''), fin && st !== 'stop' ? '決' : st === 'done' ? icon('check') : st === 'stop' ? '!' : st === 'skip' ? '－' : i + 1,
       esc(s.label) + (fin ? '（決裁）' : ''), s.mode === 'all' ? `${s.approver_ids.map(x => `${S.signs.some(g => g.ringi_id === r.id && g.step_no === s.step_no && g.staff_id === x) || s.stamped_by === x ? '✓' : ''}${esc(P(x).name)}`).join('・')}<span class="muted">（合議・全員）</span>` : `${esc(names(s.approver_ids))}${s.approver_ids.length > 1 ? '<span class="muted">（どなたか1人）</span>' : ''}`,
-      s.mode === 'all' && s.stamped_by ? `${fmtAt(s.stamped_at)} 全員の確認がそろう` : s.stamped_by ? `${fmtAt(s.stamped_at)} ${esc(P(s.stamped_by).name)}${s.proxy_for ? `（${esc(P(s.proxy_for).name)}の代わり）` : ''}${took(i)}` : st === 'now' ? `${waitDays(r)}日待っています${s.approver_ids.some(awayOf) ? `・${esc(s.approver_ids.filter(awayOf).map(i => P(i).name).join('・'))}は留守` : ''}` : '',
+      st === 'skip' ? '一任のため飛ばしました' : s.mode === 'all' && s.stamped_by ? `${fmtAt(s.stamped_at)} 全員の確認がそろう` : s.stamped_by ? `${fmtAt(s.stamped_at)} ${esc(P(s.stamped_by).name)}${s.ichinin === 'ichinin' ? '（理事長に一任）' : ''}${s.proxy_for ? `（${esc(P(s.proxy_for).name)}の代わり）` : ''}${took(i)}` : st === 'now' ? `${waitDays(r)}日待っています${s.approver_ids.some(awayOf) ? `・${esc(s.approver_ids.filter(awayOf).map(i => P(i).name).join('・'))}は留守` : ''}` : '',
       st === 'now' ? '<span class="lbl wait">いまの番</span>' : st === 'stop' ? `<span class="lbl back">${r.status === 'back' ? '差し戻し' : '却下'}</span>` : fin && r.status === 'ok' ? '<span class="lbl ok">決裁しました</span>' : ''); }).join('')}
     ${route.length || t?.report ? '' : node(r.status === 'ok' ? 'done fin' : 'todo fin', icon('flag'), '決裁', r.status === 'ok' ? '決裁されました（回る段なし）' : '回る段がないため、出すとそのまま決裁', decidedAt(r) ? fmtAt(decidedAt(r)) : '')}
   </ol>`;
@@ -2882,7 +2894,7 @@ function detail(r) {
       ${circCard(r)}
       ${t?.report ? '' : `<section class="panel"><h2>承認欄<span class="sub" style="font-size:13px;font-weight:400;margin-left:8px">右から順に回ります（印刷と同じ並び）</span></h2>
         ${route.length ? `<div class="stamps">${route.map((s, i) => s.mode === 'all' ? s.approver_ids.map(x => { const g = S.signs.find(y => y.ringi_id === r.id && y.step_no === s.step_no && y.staff_id === x);
-            return `<div class="gogi"><div class="hd">${esc(s.label)}${i === route.length - 1 ? '（決裁）' : ''}<span>合議</span></div><div class="bx ${c && i === r.stage && !g ? 'now' : ''}">${g ? `<div class="hanko">${g.by_id !== x ? '<span class="dai">代</span>' : ''}<span class="n">${esc(P(x).name.split(' ')[0])}</span><span class="d">${fmtDay(g.at)}</span><span style="font-size:10px">確認</span></div>` : c && i === r.stage ? '確認待ち' : (r.status === 'back' || r.status === 'no') && i === r.stage ? (r.status === 'back' ? '差し戻し' : '却下') : '順番待ち'}</div><div class="ft">${esc(P(x).name)}${g && g.by_id !== x ? `<br>（${esc(P(g.by_id).name)}が代わり）` : ''}</div></div>`; }).join('') : `<div class="${i === route.length - 1 ? 'kes' : ''}"><div class="hd">${esc(s.label)}${i === route.length - 1 ? '（決裁）' : ''}</div><div class="bx ${c && i === r.stage ? 'now' : ''}">${s.stamped_by ? `<div class="hanko">${s.proxy_for ? '<span class="dai">代</span>' : ''}<span class="n">${esc(P(s.stamped_by).name.split(' ')[0])}</span><span class="d">${fmtDay(s.stamped_at)}</span><span style="font-size:10px">承認</span></div>` : (c && i === r.stage ? 'いまの番' : (r.status === 'back' || r.status === 'no') && i === r.stage ? (r.status === 'back' ? '差し戻し' : '却下') : '順番待ち')}</div><div class="ft">${s.proxy_for ? `${esc(P(s.stamped_by).name)}<br>（${esc(P(s.proxy_for).name)}の代わり）` : `${esc(names(s.approver_ids))}${s.approver_ids.length > 1 ? '<br>（どなたか1人）' : ''}`}</div></div>`).join('')}</div>` : '<p class="sub" style="margin:0">回る段がないため、出したときにそのまま決裁になりました。</p>'}
+            return `<div class="gogi"><div class="hd">${esc(s.label)}${i === route.length - 1 ? '（決裁）' : ''}<span>合議</span></div><div class="bx ${c && i === r.stage && !g ? 'now' : ''}">${g ? `<div class="hanko">${g.by_id !== x ? '<span class="dai">代</span>' : ''}<span class="n">${esc(P(x).name.split(' ')[0])}</span><span class="d">${fmtDay(g.at)}</span><span style="font-size:10px">確認</span></div>` : c && i === r.stage ? '確認待ち' : (r.status === 'back' || r.status === 'no') && i === r.stage ? (r.status === 'back' ? '差し戻し' : '却下') : '順番待ち'}</div><div class="ft">${esc(P(x).name)}${g && g.by_id !== x ? `<br>（${esc(P(g.by_id).name)}が代わり）` : ''}</div></div>`; }).join('') : `<div class="${i === route.length - 1 ? 'kes' : ''}"><div class="hd">${esc(s.label)}${i === route.length - 1 ? '（決裁）' : ''}</div><div class="bx ${c && i === r.stage ? 'now' : ''}">${s.ichinin === 'skip' ? '<span class="muted">一任のため省略</span>' : s.ichinin === 'ichinin' && s.stamped_by ? `<div class="ichi"><span class="n">一任</span><span class="d">${fmtDay(s.stamped_at)}</span></div>` : s.stamped_by ? `<div class="hanko">${s.proxy_for ? '<span class="dai">代</span>' : ''}<span class="n">${esc(P(s.stamped_by).name.split(' ')[0])}</span><span class="d">${fmtDay(s.stamped_at)}</span><span style="font-size:10px">承認</span></div>` : (c && i === r.stage ? 'いまの番' : (r.status === 'back' || r.status === 'no') && i === r.stage ? (r.status === 'back' ? '差し戻し' : '却下') : '順番待ち')}</div><div class="ft">${s.proxy_for ? `${esc(P(s.stamped_by).name)}<br>（${esc(P(s.proxy_for).name)}の代わり）` : `${esc(names(s.approver_ids))}${s.approver_ids.length > 1 ? '<br>（どなたか1人）' : ''}`}</div></div>`).join('')}</div>` : '<p class="sub" style="margin:0">回る段がないため、出したときにそのまま決裁になりました。</p>'}
       </section>`}
     </div>
     <aside class="dside">
@@ -2948,6 +2960,8 @@ function printDoc(r) {
   const finNo = route.length ? route[route.length - 1].step_no : null, kl = s => s.label + (s.step_no === finNo && !t?.report ? '（決裁）' : '');
   const cells = route.slice().reverse().flatMap(s => s.mode === 'all' ? s.approver_ids.slice().reverse().map(x => { const g = S.signs.find(y => y.ringi_id === base.id && y.step_no === s.step_no && y.staff_id === x);
       return cell(kl(s) + '（合議）', g ? hk(x, g.at, g.by_id !== x) : '', esc(P(x).name)); })
+    : s.ichinin === 'skip' ? [cell(kl(s), '<span class="ichiskip">一任のため省略</span>', esc(names(s.approver_ids)))]
+    : s.ichinin === 'ichinin' && s.stamped_by ? [cell(kl(s), `<div class="ichi"><span class="n">一任</span><span class="d">${fmtDay(s.stamped_at)}</span></div>`, esc(P(s.stamped_by).name) + '<br>（理事長に一任）')]
     : [cell(kl(s), s.stamped_by ? hk(s.stamped_by, s.stamped_at, !!s.proxy_for) : '',
     s.stamped_by ? esc(P(s.stamped_by).name) + (s.proxy_for ? `<br>（${esc(P(s.proxy_for).name)}の代わり）` : '') : esc(names(s.approver_ids)))]);
   cells.push(cell('申請者', hk(r.owner_id, r.created_at, false), esc(owner.name)));
@@ -3115,7 +3129,7 @@ function orgWarnings(sim) {
     const seats = S.posts.filter(p => p.dept_id === d.id && p.is_boss);
     return seats.length && seats.every(p => !sim.holder[p.id]) && seats.some(p => p.holder_id);
   }).map(d => `${d.name}の所属長の席が空になります。${d.name}の稟議・申請は、一つ上の部署の長へ回ります。`)
-  // 回る順番に入っている席（事務局長・看護部長・理事長など）が空になるところ（12/7 あがさん：空のあいだは申請を出せない）
+  // 回る順番に入っている席（事務局長・診療支援局長・理事長など）が空になるところ（12/7 あがさん：空のあいだは申請を出せない）
   .concat(S.posts.filter(p => p.holder_id && !sim.holder[p.id]).map(p => {
     const ts = S.types.filter(t => t.in_use && stepsOf(t.id).some(st => (st.posts || []).includes(p.id))).map(t => t.name);
     return ts.length ? `${deptById(p.dept_id)?.name || ''} ${p.name}の席が空になります。この席を通る申請（${ts.join('・')}）は、席に人が入るまで出せなくなります。` : '';
@@ -3252,7 +3266,7 @@ function adminEdit(d) {
     <div class="checks" style="margin-top:6px">${seats.map(p => `<label><input type="checkbox" data-f="p" value="${p.id}" ${s.posts.includes(p.id) ? 'checked' : ''}> ${esc(postLabel(p))}<span class="muted small">（${p.holder_id ? esc(P(p.holder_id).name) : '空席'}）</span></label>`).join('')}</div></details>
     <div class="row small"><span class="muted">金額の条件：</span><input inputmode="numeric" data-f="min" value="${s.min_amount ?? ''}" placeholder="空ならいつも"> 円以上（税込）のときだけ回る</div>
     <details ${(s.depts || []).length ? 'open' : ''}><summary class="small">この段を通る部署${(s.depts || []).length ? `：${esc(s.depts.map(deptName).join('、'))}の申請だけ` : '：すべての部署'}</summary>
-    <p class="small muted" style="margin:6px 0">選ぶと、その部署（下の部署も）から出た申請だけがこの段を通ります。何も選ばなければ、すべての部署の申請が通ります。例：看護部長の段で「看護部」だけを選ぶと、看護部以外の申請は看護部長を通りません。</p>
+    <p class="small muted" style="margin:6px 0">選ぶと、その部署（下の部署も）から出た申請だけがこの段を通ります。何も選ばなければ、すべての部署の申請が通ります。例：診療支援局長の段で「看護部」だけを選ぶと、看護部以外の申請は診療支援局長を通りません。</p>
     <div class="checks">${S.depts.filter(x => x.parent_id && !isFacility(x) && deptChain(x.id).length <= 3).map(x => `<label><input type="checkbox" data-f="dp" value="${x.id}" ${(s.depts || []).includes(x.id) ? 'checked' : ''}> ${esc(deptPathName(x))}</label>`).join('')}</div></details>
   </div>`).join('')}
   </div>
@@ -3754,7 +3768,7 @@ VIEWS.feat = function () {
 // 申請の作業（申請・承認・決裁・差し戻し・却下・取り下げ・出し直し・訂正・回覧・購入の進み・添付・印刷・催促）を、
 // だれが・いつ・何をしたか一覧で見る。見られるのは、全体の一覧で見られる申請の分だけ（すべて／稟議・購入／休み・勤務・届け出）。
 // 申請ごとの経過は、申請の画面の「やり取りの記録」にも出る。監査の記録（表の変更の記録・書きかえの確かめ）とは別。
-const WL_ACT = [['submit', '申請'], ['approve', '承認'], ['sign', '合議の確認'], ['final', '決裁'], ['back', '差し戻し'], ['reject', '却下'], ['resubmit', '出し直し'],
+const WL_ACT = [['submit', '申請'], ['approve', '承認'], ['ichinin', '理事長に一任'], ['sign', '合議の確認'], ['final', '決裁'], ['back', '差し戻し'], ['reject', '却下'], ['resubmit', '出し直し'],
   ['withdraw', '取り下げ・取り消し'], ['fix', '訂正'], ['fixreq', '訂正のお願い'], ['circ', '回覧に回した'], ['seen', '回覧を見た'], ['purchase', '購入の進み'], ['arrange', '出張の手配'], ['file', '添付'], ['print', '印刷・PDF'], ['remind', '催促']];
 const WL_NAME = Object.fromEntries(WL_ACT);
 const WL_CLS = { final: 'ok', approve: 'ok', sign: 'ok', back: 'back', reject: 'no', withdraw: 'no', fix: 'info', fixreq: 'back', submit: 'wait', resubmit: 'wait' };
@@ -4656,19 +4670,26 @@ document.addEventListener('click', async e => {
   if (a === 'backToEdit') { showConfirm(false); return; }
   if (a === 'openNotes') { S.notesOpen = true; renderNotes(); window.scrollTo({ top: 0 }); return; }
   if (a === 'clearSel') { S.sel.clear(); render(); return; }
+  if (a === 'bulkAll') {   // まとめて承認：いま出ている（タブで絞った）分をすべて選ぶ
+    waitingForMe().filter(canBulk).filter(x => S.inboxTab === 'all' || !S.inboxTab || (T(x.type_id)?.grp || 'その他') === S.inboxTab).forEach(x => S.sel.add(x.id)); render(); return;
+  }
   if (a === 'bulkApprove') {
+    if (!amBulk()) return;
     if (S.busy) return;
     const ids = [...S.sel];
+    let vb = '承認';
     { const rs = ids.map(R).filter(Boolean), nFin = rs.filter(finalsHere).length;
-      const list = `<ul class="asklist">${rs.slice(0, 10).map(x => `<li>${esc(no(x))}　${esc(x.title)}${x.amount != null ? `（${esc(yen(x.amount))}）` : ''}</li>`).join('')}${rs.length > 10 ? `<li>ほか ${rs.length - 10}件</li>` : ''}</ul>`;
-      if (!(await askOk(`選んだ${ids.length}件をまとめて承認しますか`, list + (nFin ? `<p><b>このうち${nFin}件は、あなたが最後の人なので決裁されます。</b></p>` : ''), `はい、${ids.length}件承認する`, false))) return; }
+      vb = nFin === rs.length ? '決裁' : nFin ? '承認・決裁' : '承認';   // 理事長は「決裁」（12/10 あがさん）
+      // 確かめの画面：申請者の名前で見分けられるように、1件ずつ名前・件名・金額を出す（12/10 あがさん）。省かずに全部出す
+      const list = `<table class="asktbl"><thead><tr><th>申請者</th><th>件名</th><th class="r">金額（税込）</th></tr></thead><tbody>${rs.map(x => `<tr><td>${esc(P(x.owner_id).name || '')}</td><td>${esc(x.title)}<br><span class="small muted">${esc(no(x))}・${esc(x.type_name || '')}</span></td><td class="r num">${x.amount != null ? esc(yen(x.amount)) : '—'}</td></tr>`).join('')}</tbody></table>`;
+      if (!(await askOk(`この${rs.length}件をまとめて${vb}しますか`, list + (nFin && nFin < rs.length ? `<p><b>このうち${nFin}件は、あなたが最後の人なので決裁されます。</b></p>` : ''), `はい、${rs.length}件${vb}する`, false))) return; }
     S.busy = true; document.body.classList.add('busy');
     let okN = 0; const errs = [];
     try {
       for (const id of ids) { const { error } = await sb.rpc('decide_ringi', { p_id: id, p_action: 'approve', p_comment: null }); if (error) errs.push(error.message); else okN++; }
       await loadAll();
     } finally { S.busy = false; document.body.classList.remove('busy'); S.sel.clear(); render(); }
-    toast(errs.length ? `${okN}件を承認しました。${errs.length}件はできませんでした（${errs[0]}）` : `${okN}件をまとめて承認しました。次の段の人にお知らせが届きます`);
+    toast(errs.length ? `${okN}件を${vb}しました。${errs.length}件はできませんでした（${errs[0]}）` : `${okN}件をまとめて${vb}しました。${vb === '決裁' ? '申請した人' : '次の段の人・申請した人'}にお知らせが届きます`);
     return;
   }
   if (a === 'more') { S.moreOpen = !S.moreOpen; render(); return; }
@@ -4683,6 +4704,14 @@ document.addEventListener('click', async e => {
     S.notices.forEach(n => n.is_read = true); renderNotes(); renderBell(); return;
   }
   if (a === 'back2list') { go(S.view === 'new' ? 'home' : S.view); return; }
+  if (a === 'ichinin') {   // 12/10 あがさん：事務局長だけ。印を押さずに、あいだの段を飛ばして理事長の決裁へ
+    const tg = r && canIchinin(r); if (!tg) return;
+    const c = ($('#cm')?.value || '').trim();
+    const skip = routeOf(r.id).filter(x => x.step_no > r.stage && x.step_no < tg.step_no);
+    if (!(await askOk('理事長に一任しますか', askWhat(r) + `<p>印を押さずに、そのまま${esc(tg.label)}（${esc(names(tg.approver_ids))}）の決裁へ回します。${skip.length ? `<b>${esc(skip.map(x => x.label).join('・'))}の段は飛ばします。</b>` : ''}</p><p>印の欄のあなたの所には「一任」と出ます。</p>`, 'はい、一任する', false))) return;
+    await rpc('decide_ringi', { p_id: r.id, p_action: 'ichinin', p_comment: c || null }, `理事長に一任しました。${tg.label}（${names(tg.approver_ids)}）へ回りました`);
+    return;
+  }
   if (a === 'approve' || a === 'back' || a === 'reject') {
     const c = ($('#cm')?.value || '').trim();
     if (a !== 'approve' && !c) { toast('理由をコメント欄に書いてください'); $('#cm').focus(); return; }
@@ -4717,7 +4746,7 @@ document.addEventListener('click', async e => {
     if (ok) { S.adminSel = null; S.draft = null; render(); }
     return;
   }
-  if (a === 'tagAdd') { readDraft(); const v = +($('#tagAddSel')?.value || 0); if (!v) { toast('足す部署を選んでください'); return; } S.draft.tags.push({ dept_id: v, notify: true, see_wait: true }); render(); return; }
+  if (a === 'tagAdd') { readDraft(); const v = +($('#tagAddSel')?.value || 0); if (!v) { toast('足す部署を選んでください'); return; } S.draft.tags.push({ dept_id: v, notify: true, see_wait: false }); render(); return; }
   if (a === 'tagDel') { readDraft(); S.draft.tags.splice(+d.i, 1); render(); return; }
   if (a === 'cancelType') { S.adminSel = null; S.draft = null; render(); return; }
   if (a === 'orgUnpick') { S.orgPick = null; render(); return; }
@@ -4761,6 +4790,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const el = e.target;
+  if (el.classList.contains('bkall')) { const ids = el.dataset.ids.split(',').map(Number); ids.forEach(id => el.checked ? S.sel.add(id) : S.sel.delete(id)); render(); return; }
   if (el.classList.contains('bk')) { const id = +el.dataset.id; if (el.checked) S.sel.add(id); else S.sel.delete(id); render(); return; }
   if (el.classList?.contains('slotfile') && el.files && el.files[0]) {
     const nm = el.dataset.slot, other = S.pick.filter(f => f.slot !== nm);
