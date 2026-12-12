@@ -2425,6 +2425,9 @@ td.nowrap { white-space: nowrap; }
 .rowadd { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0 4px; min-height: 48px; padding: 10px 16px;
   border: 2px dashed var(--key); border-radius: 8px; background: #e8f1fe; color: var(--key); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
 .rowadd:hover { background: #d9e6ff; border-style: solid; }
+.rowadds { display: flex; gap: 8px; flex-wrap: wrap; }
+.rowadds .rowadd { flex: 1 1 200px; width: auto; }
+.rowadd.copy { background: #fff; }
 .rowadd:focus-visible { outline: 3px solid #ffd43d; outline-offset: 2px; }
 .rowadd .ic { width: 22px; height: 22px; }
 .lbl.kessai{background:#fdeeee;color:#c4161c;margin-left:6px}
@@ -2495,3 +2498,315 @@ input.masked { -webkit-text-security: disc; }
 .askok .asktbl td{padding:6px;border-bottom:1px solid var(--gray-100);vertical-align:top}
 .askok .asktbl td:first-child{font-weight:700;white-space:nowrap}
 .askok .asktbl .r{text-align:right;white-space:nowrap}
+
+/* ---- A4の申請書の形で書く（12/12 あがさん「入力した時も印刷した時も同じ書式に」。まずは物品購入）
+   パソコン（761px以上）だけ紙の形にする。スマホは今までの入力の形のまま（.a4only は隠し、.noa4 を出す）
+   12/12 午後：紙は A4 の縦横ぴったり／短い欄は2つずつ横に／書く所ははっきり囲う／注意書きは紙の左右の余白に／開いて見渡せるよう詰める */
+@media (max-width:760px){ .a4only{display:none !important} }
+@media (min-width:761px){
+  .noa4{display:none !important}
+  #nfEdit.a4mode{display:block;position:relative;background:#e9edf3;border-radius:12px;padding:12px 16px 24px}
+  .a4mode .routebox{display:none}
+  /* 紙の上の帯：種類の説明・前に買った物から選ぶ・紙全体を見る */
+  .a4bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;max-width:210mm;margin:0 auto 10px}
+  .a4bar .typehead{flex:1 1 320px;margin:0;padding:0;border:0;gap:8px}
+  .a4bar .typehead > .ic,.a4bar .typehead b{display:none}
+  .a4bar .typehead .sub{font-size:13px;color:var(--back,#c4161c);font-weight:700}   /* 12/12 あがさん：説明は赤字 */
+  /* 12/12 あがさん：「※は必須」は上の帯から消して、紙の左上に赤字で少し大きく */
+  .a4mode .a4head{position:relative}
+  .a4mode .a4head::before{content:'※は必須';position:absolute;left:0;top:7mm;font-size:15px;font-weight:700;color:var(--back,#c4161c)}
+  .a4bar .a4tools{order:2;display:flex;align-items:center;gap:10px}
+  .a4bar .a4tools > .sub{font-size:12.5px}
+  /* 12/12 あがさん：「種類を変える」は「申請書を変更する」として紙全体を見るの隣に、色を変えて */
+  .a4bar .typehead [data-a=chgType]{display:none}
+  .a4bar .a4chg{background:#fff4e5;border-color:#b45309;color:#7c2d12}
+  .a4bar .a4chg:hover{background:#ffe7c2;border-color:#9a3412;color:#7c2d12}
+  .a4bar{align-items:flex-start}
+  .a4bar #nfHist{order:1;flex:0 1 auto;margin-left:auto}   /* 12/12 あがさん「右上に2列で」：前に買った物から選ぶは右上に、見出しと選ぶ欄の2段 */
+  .a4bar #nfHist:empty{display:none}
+  .a4bar .histbox{padding:4px 10px;background:#f6f9ff}
+  .a4bar .histbox{padding:6px 10px}
+  .a4bar .histbox .f{flex-direction:column;align-items:stretch;gap:4px}
+  .a4bar .histbox .fl{font-size:13px;white-space:nowrap}
+  .a4bar .histbox .fl .opt{display:none}
+  .a4bar .histbox select{min-height:32px;max-width:20em;font-size:13.5px}
+  .a4bar .histbox .hint{display:none}   /* 説明は選ぶときに注意書きで出す */
+  /* 紙：A4 の縦横（210×297mm）。狭い画面では同じ縦横のまま小さく */
+  .a4mode > .a4paper{width:min(210mm,100%);aspect-ratio:210 / 297;height:auto;margin:0 auto;padding:9mm 10mm;box-sizing:border-box;border:0;border-radius:2px;box-shadow:0 4px 18px rgba(0,0,0,.14);background:#fff;color:#000;container-type:inline-size;position:relative;min-height:0}
+  .a4mode > .a4paper.a4long{aspect-ratio:auto;min-height:297mm}
+  .a4paper .printdoc.a4top{margin:0}
+  .a4paper .printdoc .pdtop .pdno{font-size:9pt;line-height:1.5}
+  .a4paper .printdoc .pdtitle{font-size:20pt;margin:1mm 0 3mm}
+  .a4paper .printdoc .pstamp{margin-bottom:3mm}
+  .a4paper .printdoc .pstamp .pb{height:15mm}
+  .a4paper .printdoc .pstamp .pw{min-height:6mm}
+  #a4Warn:not(:empty){margin:0 0 2mm}
+  #a4Warn .proxybox{margin:0 !important;font-size:13px}
+  /* 表：罫線は印刷と同じ黒。短い欄は2つずつ横に（.a4half、余った1つは .a4solo で横いっぱい。app.js の a4Layout） */
+  /* 12/12 あがさん「線がきえてる？」：すき間（gap）で線を見せると、紙を少し縮めたときに線が消えることがある→欄ごとの右と下の罫線で引く */
+  .a4mode .form{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;background:#fff;border:0;border-top:1px solid #000;border-left:1px solid #000}
+  .a4mode #nfFields{display:contents}   /* 欄の入れ物はほどいて、件名などと同じ1つの表に並べる */
+  .a4mode .form > *,.a4mode #nfFields > *{grid-column:1 / -1;background:#fff;margin:0;border:0;border-right:1px solid #000;border-bottom:1px solid #000}
+  /* 12/12 あがさん「廃棄するの下に表示すればいいのでは？」：古い物の名前・番号は「古い物の扱い」のすぐ下（右の列）。商品区分は2段ぶんの高さ */
+  .a4mode #nfFields > .a4half.a4tall{grid-row:span 2}
+  .a4mode #nfFields > .a4half.a4under{grid-column:4 / span 3}
+  .a4mode .form > .a4half,.a4mode #nfFields > .a4half{grid-column:span 3}
+  /* 12/12 あがさん：区分は件名の行の右端（件名 4、区分 2 の幅） */
+  .a4mode .form > .a4tt{grid-column:span 4}
+  .a4mode #nfFields > .a4tk{grid-column:span 2}
+  .a4mode .form .f.a4tk{grid-template-columns:17mm minmax(0,1fr)}
+  .a4mode .form .f.a4tk > .fl{white-space:nowrap;flex-wrap:nowrap}
+  .a4mode .form > .a4solo,.a4mode #nfFields > .a4solo{grid-column:1 / -1}
+  .a4mode .form > :empty,.a4mode #nfFields > :empty{display:none}
+  .a4mode .form .f{display:grid;grid-template-columns:28mm minmax(0,1fr);column-gap:8px;row-gap:0;align-items:center;padding:3px 8px 3px 0;min-height:34px}
+  .a4mode .form .f.a4half{grid-template-columns:28mm minmax(0,1fr)}   /* 12/12 あがさん「線は上とあわせて」：横いっぱいの行と2つ並びの行で、名前の列の幅をそろえる */
+  .a4mode .form .f > .fl{grid-column:1;grid-row:1 / span 8;align-self:stretch;display:flex;align-items:center;flex-wrap:wrap;margin:-3px 0;padding:3px 6px 3px 8px;background:#f2f2f2;border-right:1px solid #000;font-size:12.5px;line-height:1.35}
+  .a4mode .form .f > :not(.fl){grid-column:2;min-width:0}
+  .a4mode .form > .wide:not(.f),.a4mode #nfFields > .wide:not(.f){padding:6px 8px}
+  .a4mode .form .f > .fl .req,.a4mode .form .f > .fl .opt{font-size:0;margin-left:2px}   /* 紙の上では「※必須」を「※」だけに、「なくても大丈夫」は出さない */
+  .a4mode .form .f > .fl .req::after{content:'※';font-size:12px}
+  /* 書く所：はっきり囲う（太めの枠・うすい色）。書いている所は青で */
+  .a4mode .form input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]),.a4mode .form select,.a4mode .form textarea{min-height:30px;padding:3px 8px;font-size:14px;line-height:1.4;border:1.5px solid #3f4d66;border-radius:3px;background-color:#fffdf0;color:#000;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+  .a4mode .form input:focus,.a4mode .form select:focus,.a4mode .form textarea:focus{border-color:var(--key,#0017c1);background-color:#fff;box-shadow:0 0 0 3px rgba(0,23,193,.18);outline:none}
+  .a4mode .form input[readonly]{background-color:#f4f4f4;border-style:dashed}
+  .a4mode #nfBody{min-height:116px;height:128px}   /* 12/12 あがさん「内容は縦に2倍」 */
+  /* 説明は紙の中には出さない（紙の横の注意書きに出す）。添付の決まりだけは紙の中に小さく */
+  .a4mode .form .f > .hint,.a4mode .form .rowsf > .hint{display:none}
+  .a4mode .form .f:has(#nfSlots,#nfFiles) > .hint{display:block;margin-top:3px;font-size:11px;line-height:1.45;color:#555}
+  /* 並び：印刷と同じく 件名 → 申請者・金額 → 中身 */
+  .a4mode .fixreason{order:-45}
+  .a4mode #nfFixKind{order:-44}
+  .a4mode #nfTitleWrap{order:-30}
+  .a4mode #fw_kubun.a4tk{order:-29}
+  .a4mode #nfSimilar{order:-28}
+  .a4mode #nfWhoWrap{order:-40}   /* 12/12 あがさん「申請者の方を上に」：申請者・設置部署の行→件名の行 */
+  .a4mode #a4WhoRow{order:-39}
+  .a4mode #fw_buydept{order:-38}   /* 12/12 あがさん：購入部署は申請者の隣（申請者の部署が自動で入る） */
+  .a4mode #nfProxyWrap{order:-37}
+  .a4mode #a4AmtRow{order:-22}
+  #a4Who,#a4AmtRow > div{font-size:14px}
+  #a4Who .sub,#a4AmtSub{display:block;font-size:11px;color:var(--fg2)}
+  #a4Amt{font-size:16px}
+  /* 明細：紙の幅いっぱいの表（見出しが上、1品1行） */
+  .a4mode .form .rowsf{grid-template-columns:minmax(0,1fr);padding:3px 8px 4px}
+  .a4mode .form .rowsf > *{grid-column:1 !important}
+  .a4mode .form .rowsf > .fl{grid-row:auto;margin:-3px -8px 0;border-right:0;border-bottom:1px solid #000}
+  .a4mode .rowsmode{margin:0;font-size:12.5px;gap:8px}
+  .a4mode .rcards{gap:0}
+  .a4mode .rrow{border:0;border-bottom:1px solid #d5d9e0;border-radius:0;padding:2px 0;align-items:flex-end;background:none;gap:6px}
+  .a4mode .rno{margin:0 0 6px;width:20px;height:20px;font-size:11px}
+  .a4mode .rcells{flex-wrap:nowrap;gap:5px}
+  .a4mode .rc .rl{font-size:11px}
+  .a4mode .rc input,.a4mode .rc select{min-height:30px !important}
+  .a4mode .rc-name{flex:2 1 0}
+  .a4mode .rc-shop,.a4mode .rc-why{flex:1.7 1 0}
+  .a4mode .rc-no{flex:1 1 0}
+  .a4mode .rc-qty{flex:0 0 3.6em}
+  .a4mode .rc-price{flex:0 0 5.8em}
+  .a4mode .rc-rate{flex:0 0 4.6em}
+  .a4mode .ramt{flex:0 0 6em}
+  .a4mode .ramt b{min-height:30px;font-size:14px}
+  .a4mode .rdel{min-height:30px;padding:0 6px}
+  .a4mode .rrow + .rrow .rl{display:none}
+  .a4mode .rowadd{min-height:28px;margin:4px 0 0;padding:2px 12px;font-size:13px;border-width:1px}
+  .a4mode .rowsum{font-size:13px}
+  .a4mode .aslots{gap:4px;margin:0 0 2px}
+  .a4mode .aslot{padding:3px 8px;gap:4px 10px}
+  .a4mode .aslot .btn{min-height:28px}
+  /* 紙の横の注意書き（選んだ欄の説明。app.js の a4Note が位置を決める） */
+  .a4notebox{position:absolute;z-index:40;background:#fffbe6;border:1px solid #e3c766;border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.6;color:#222;box-shadow:0 4px 14px rgba(0,0,0,.14)}
+  .a4notebox b{display:block;font-size:12px;margin-bottom:2px;color:#6b5300}
+  .a4notebox.side-r{border-left:4px solid #e0a800}
+  .a4notebox.side-l{border-right:4px solid #e0a800}
+  /* 確かめる画面：印刷・保管される紙そのもの（中身は印刷と同じく紙1枚に収める） */
+  .a4conf .a4note{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--key-soft,#e8f1fe);font-size:14px;line-height:1.6}
+  .a4conf .a4note .ic{flex:none;width:18px;height:18px;margin-top:2px}
+  .a4conf .a4wrap{margin-bottom:20px}
+  .a4conf .a4{height:297mm;min-height:0;overflow:hidden}
+}
+/* 紙が狭いとき（正方形の画面など）は、明細の1品を2段に（品名・購入先／数量・単価・税率・金額） */
+@container (max-width:660px){
+  .a4mode .rcells{flex-wrap:wrap}
+  .a4mode .rc-name{flex:2 1 60%}
+  .a4mode .rc-shop,.a4mode .rc-why{flex:1 1 30%}
+  .a4mode .rrow + .rrow .rl{display:block}
+  .a4mode .rno{align-self:flex-start;margin-top:18px}
+}
+/* 12/12 あがさん（3回目）：物品購入は印の欄を紙のいちばん下に。申請番号・申請日は題と同じ高さの右に置き、上の空きを詰める（書く・確かめる・印刷・保管で同じ） */
+.printdoc.a4low,.a4paper .a4top{position:relative}
+.printdoc.a4low .pdtop,.a4paper .a4top .pdtop{position:absolute;top:0;right:0}
+.printdoc.a4low .pdtitle,.a4paper .a4top .pdtitle{margin-top:0;padding-top:1mm}
+.printdoc.a4low .pstamp{margin:4mm 0 0 auto}
+.a4paper .a4foot{margin-top:3mm}
+.a4paper .a4foot .pstamp{margin:0 0 0 auto}
+@media (min-width:761px){
+  body:has(#nfEdit.a4mode) .stepbar{display:none}   /* 紙の形の画面では「種類・内容・確かめて出す」は出さない */
+}
+/* 12/12 あがさん：「見積もり・添付の数」は添付書類のすぐ上（紙の形のとき。印刷も同じ並び） */
+@media (min-width:761px){
+  .a4mode #nfBodyWrap{order:10}
+  .a4mode #fw_contract{order:11}
+  .a4mode #fw_att_n{order:11}
+  .a4mode #nfFilesWrap{order:12}
+}
+/* 職員を選ぶ欄（立て替えた人。院内メールのあて先と同じ選び方） */
+.spick{position:relative;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.spick .spin{flex:1;min-width:10em}
+.spick .sphits{position:absolute;z-index:30;left:0;right:0;top:100%;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.14)}
+.spick .sphits[hidden]{display:none}
+.spchip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border:1.5px solid #3f4d66;border-radius:6px;background:#fffdf0;font-size:14px}
+.spchip button{border:0;background:none;cursor:pointer;padding:2px;display:flex}
+.spchip .ic{width:16px;height:16px}
+/* 12/12 あがさん：「単価は 税込・税抜」は明細の見出しのとなりへ。ネット価格のチェック */
+@media (min-width:761px){
+  .a4mode .form .rowsf{position:relative}
+  .a4mode .form .rowsf .rowsmode{position:absolute;top:0;left:22mm;right:8px;height:24px;align-items:center;flex-wrap:nowrap;white-space:nowrap}
+  .a4mode .form .rowsf > .fl{min-height:24px}
+}
+.rownet{font-size:13px;gap:6px}
+.a4mode .rownet{font-size:12px}
+.printdoc .rowsv tr.netnote td,.rowsv tr.netnote td{font-size:9pt;border-top:0}
+/* 12/12 あがさん「注意書きはつねにだしとく」 */
+@media (min-width:761px){
+  #nfEdit.a4mode{position:relative}
+  .a4sn{position:absolute;z-index:5;background:#fffbe6;border:1px solid #e3c766;border-radius:6px;padding:5px 8px;font-size:11.5px;line-height:1.5;color:#333;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  .a4sn b{display:block;font-size:11.5px;color:#6b5300}
+  .a4sn.on{border-color:#0017c1;box-shadow:0 0 0 2px rgba(0,23,193,.25)}
+  /* 12/12 あがさん：注意書きと欄を番号と線（矢印）で結ぶ */
+  .a4sn b{display:flex;align-items:center;gap:4px}
+  .a4snno{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:17px;height:17px;padding:0 3px;border-radius:9px;background:#f5c518;color:#3d2e00;font-size:11px;font-weight:700;line-height:1}
+  .a4lines{position:absolute;left:0;top:0;pointer-events:none;z-index:4;overflow:visible}
+  .a4lines polyline{stroke:#c08a00;stroke-width:1.5;marker-end:url(#a4arr)}
+  .a4lines circle{fill:#f5c518;stroke:#c08a00;stroke-width:1}
+  .a4lines text{font-size:11px;font-weight:700;fill:#3d2e00;text-anchor:middle;dominant-baseline:central}
+  .a4lines g.on polyline{stroke:#0017c1;stroke-width:2;marker-end:url(#a4arrOn)}
+  .a4lines g.on circle{fill:#0017c1;stroke:#0017c1}
+  .a4lines g.on text{fill:#fff}
+  .a4sn.on .a4snno{background:#0017c1;color:#fff}
+  @media print{.a4lines{display:none !important}}
+  .a4mode.a4inline .form .f > .hint,.a4mode.a4inline .form .rowsf > .hint{display:block;margin:1px 0 2px;font-size:10.5px;line-height:1.4;color:#555}
+}
+/* 打刻用の端末：送っている・あとで自動で記録する（12/12） */
+.kmsg.busy{background:rgba(255,255,255,.14)}
+.kmsg.wait{background:#fff6e0;color:#7a4d00}
+.kpend{width:min(640px,100%);margin:0;border-radius:12px;background:#fff6e0;color:#7a4d00;padding:10px 16px;font-size:15px;display:flex;gap:8px;align-items:flex-start;justify-content:center;text-align:left}
+.kpend[hidden]{display:none}
+.kpend svg{width:18px;height:18px;flex:none;margin-top:2px}
+
+/* 本番の置き場所で「本番の印」が付いているとき（受付が html に honban を付ける）：お試し版の帯と「お試し版」の字を出さない */
+html.honban{--strip-h:0px}
+html.honban .strip,html.honban .logo small{display:none !important}
+
+/* ---------------------------------------------------------------- メニューを上に置く（12/12 あがさんが上に決めた。標準）
+   パソコンだけ。上に「ホーム・申請する・わたしの申請・承認待ち（承認する人だけ）・その他」。ほかの画面は「その他」を開いて選ぶ。
+   スマホは今の下のタブのまま。?menu=new で左の折りたたみのメニューに戻る（この端末だけ）。 */
+.topnav{display:none}
+@media print{.topnav{display:none !important}}
+body.kiosk .topnav{display:none !important}
+@media (min-width:761px){
+  body.menu-top{--topnav-h:52px;--top-h:calc(var(--strip-h) + var(--bar-h) + var(--topnav-h))}
+  body.menu-top .app{grid-template-columns:minmax(0,1fr)}
+  body.menu-top #navbar{display:none}
+  body.menu-top .topnav:not([hidden]){display:block;position:sticky;top:calc(var(--strip-h) + var(--bar-h));z-index:39;background:#fff;border-bottom:1px solid var(--line)}
+  .tnrow{display:flex;align-items:stretch;gap:2px;height:var(--topnav-h);padding:0 24px}
+  .tn{position:relative;display:inline-flex;align-items:center;gap:8px;padding:0 16px;border:0;border-radius:0;background:none;color:var(--fg);font:inherit;font-size:16px;line-height:1.2;white-space:nowrap;cursor:pointer}
+  .tn .ic{width:20px;height:20px;flex:none}
+  .tn:hover{background:var(--bg)}
+  .tn[aria-current=page]{color:var(--key);font-weight:700}
+  .tn[aria-current=page]::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:4px;border-radius:4px 4px 0 0;background:var(--key)}
+  .tn .badge,.tpg .badge{min-width:22px;height:22px;border-radius:11px;background:var(--key);color:#fff;font-size:12px;font-weight:700;display:inline-grid;place-items:center;padding:0 6px;line-height:1}
+  .tn .badge.warn,.tpg .badge.warn{background:var(--back)}
+  .tpg .badge.info{background:var(--key)}
+  .tmore small{font-weight:400;color:var(--fg2);font-size:14px}
+  .tmore[aria-current=page] small{color:var(--key);font-weight:700}
+  .tchev{display:grid;place-items:center;color:var(--fg3)}
+  .tchev .ic{width:16px;height:16px;transform:rotate(90deg);transition:transform .15s}
+  .tmore[aria-expanded=true]{background:var(--key-soft)}
+  .tmore[aria-expanded=true] .tchev .ic{transform:rotate(-90deg)}
+  .tpanel{position:absolute;left:0;right:0;top:100%;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line-strong);box-shadow:0 12px 24px rgba(0,0,0,.12);max-height:calc(100vh - var(--top-h) - 24px);overflow-y:auto}
+  .tpanel[hidden]{display:none}
+  .tpgrid{columns:230px 5;column-gap:24px;padding:16px 24px 12px;max-width:1400px}   /* まとまりを左上から詰めて並べる */
+  .tpg{display:flex;flex-direction:column;gap:1px;min-width:0;break-inside:avoid;margin-bottom:16px}
+  .tpgh{display:flex;align-items:center;gap:8px;padding:6px 10px 8px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:14px;color:var(--fg2)}
+  .tpgh .ic{width:18px;height:18px;flex:none}
+  .tpg button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--fg);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+  .tpg button:hover{background:var(--bg)}
+  .tpg button[aria-current=page]{background:var(--key-soft);color:var(--key);font-weight:700}
+  .tpg button .nl{flex:1;min-width:0}
+  body.menu-top.more-open::after{content:"";position:fixed;left:0;right:0;bottom:0;top:var(--top-h);z-index:38;background:rgba(0,0,0,.16)}
+  body.menu-top .hubtabs{display:flex}
+  body.menu-top .main{max-width:1400px;padding:28px 24px 80px}
+}
+@media (max-width:1280px) and (min-width:761px){
+  .tnrow{padding:0 16px}
+  .tn{padding:0 12px;font-size:15px}
+  .tpgrid{padding:12px 16px 20px}
+  body.menu-top .main{padding:24px 16px 72px}
+}
+@media (max-width:1000px) and (min-width:761px){
+  .tn{padding:0 10px;gap:6px}
+  .tn .ic{width:18px;height:18px}
+  .tmore small{display:none}
+}
+
+/* 12/12 色合い（あがさん「白いと、押したときにポンと出た感じがしない」）
+   上のメニューの帯は濃い紺・文字は白、今いる所は下に太い白の線。「その他」の板は薄い水色＋影で浮かせ、下の画面を暗くする。
+   板の中は白い箱のまとまり、指を乗せた項目は色が変わる。色はデジタル庁デザインシステムの青だけ。 */
+@media (min-width:761px){
+  body.menu-top .topnav:not([hidden]){background:var(--blue-1000);border-bottom:0}
+  .tn{color:#fff}
+  .tn .ic{color:#fff}
+  .tn:hover{background:rgba(255,255,255,.14)}
+  .tn:focus-visible{outline:3px solid var(--yellow-300);outline-offset:-3px}
+  .tn[aria-current=page]{color:#fff;background:rgba(255,255,255,.10)}
+  .tn[aria-current=page]::after{left:8px;right:8px;height:5px;background:#fff}
+  .tn .badge{background:#fff;color:var(--blue-1000)}
+  .tn .badge.warn{background:var(--red-900);color:#fff;box-shadow:0 0 0 2px #fff}
+  .tchev{color:rgba(255,255,255,.8)}
+  .tmore small{color:rgba(255,255,255,.85)}
+  .tmore[aria-current=page] small{color:#fff}
+  .tmore[aria-expanded=true]{background:var(--blue-50);color:var(--blue-1000)}
+  .tmore[aria-expanded=true] .ic,.tmore[aria-expanded=true] .tchev,.tmore[aria-expanded=true] small{color:var(--blue-1000)}
+  .tmore[aria-expanded=true]::after{display:none}
+  .tpanel{background:var(--blue-50);border-top:0;border-bottom:3px solid var(--blue-1000);box-shadow:0 16px 32px rgba(0,0,0,.28);animation:tpop .14s ease-out}
+  @keyframes tpop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  .tpgrid{padding:20px 24px 8px}
+  .tpg{background:#fff;border:1px solid var(--blue-200);border-radius:12px;padding:6px 6px 8px}
+  .tpgh{color:var(--blue-1000);border-bottom-color:var(--blue-100);font-weight:700}
+  .tpgh .ic{color:var(--blue-1000)}
+  .tpg button{transition:background .1s,color .1s}
+  .tpg button:hover{background:var(--blue-900);color:#fff}
+  .tpg button:hover .mgrtag{background:#fff}
+  .tpg button:hover .badge:not(.warn){background:#fff;color:var(--blue-900)}
+  .tpg button:hover .badge.warn{box-shadow:0 0 0 2px #fff}
+  .tpg button[aria-current=page]{background:var(--blue-100);color:var(--blue-1000);box-shadow:inset 4px 0 0 var(--blue-1000)}
+  .tpg button[aria-current=page]:hover{background:var(--blue-900);color:#fff}
+  body.menu-top.more-open::after{background:rgba(0,0,0,.36)}
+}
+@media (max-width:1280px) and (min-width:761px){.tpgrid{padding:16px 16px 6px}}
+
+/* 12/12 あがさん「印刷したあとは、入力したのと全く同じに」：A4の書式の種類の印刷・保管・確かめる画面は、書く画面と同じ表（app.js の a4GridHtml） */
+.printdoc .a4pg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid #000;border-left:1px solid #000;font-size:10pt;line-height:1.45}
+.printdoc .a4pg > .pc{grid-column:1 / -1;display:grid;grid-template-columns:28mm minmax(0,1fr);border-right:1px solid #000;border-bottom:1px solid #000;min-height:8mm;background:#fff}
+.printdoc .a4pg > .pc.h{grid-column:span 3}
+.printdoc .a4pg > .pc.h.solo{grid-column:1 / -1}
+.printdoc .a4pg > .pc.tt{grid-column:span 4}
+.printdoc .a4pg > .pc.tk{grid-column:span 2;grid-template-columns:17mm minmax(0,1fr)}
+.printdoc .a4pg > .pc.h.tall{grid-row:span 2}
+.printdoc .a4pg > .pc.under{grid-column:4 / span 3}
+.printdoc .a4pg .pl{display:flex;align-items:center;padding:1.2mm 2mm;background:#f2f2f2;border-right:1px solid #000;font-weight:700;font-size:9pt;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.printdoc .a4pg .pv{padding:1.5mm 2.5mm;min-width:0;overflow-wrap:anywhere;align-self:center}
+.printdoc .a4pg > .pc.rows{grid-template-columns:1fr}
+.printdoc .a4pg > .pc.rows > .pl{border-right:0;border-bottom:1px solid #000}
+.printdoc .a4pg > .pc[data-k="body"] .pv{min-height:30mm;align-self:start}
+.printdoc .a4pg > .pc.tk .pl{white-space:nowrap}
+
+/* 12/12 要る分だけ読む：読み足している間の表示と、一覧の下の「もっと前の分も読む」 */
+.winload{display:flex;align-items:center;justify-content:center;gap:14px;padding:64px 24px;color:var(--muted,#555);font-size:1.05rem}
+.older{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 24px;margin-top:12px;border:1px dashed var(--line);border-radius:10px;background:var(--bg-soft,#f7f8fa)}
+.panel .older{margin:0;border:0;border-top:1px dashed var(--line);border-radius:0}
+/* 打刻用の端末：かざしたあとの名前と時刻を、離れていても読めるくらい大きく（12/12 あがさん） */
+.kmsg.in,.kmsg.out{width:min(960px,100%);padding:24px 32px;gap:6px}
+.kmsg.in b,.kmsg.out b{font-size:clamp(40px,6.5vw,76px);line-height:1.15}
+.kmsg.in span,.kmsg.out span{font-size:clamp(56px,10vw,120px);line-height:1.05;font-weight:700;font-variant-numeric:tabular-nums}
+.kmsg.in small,.kmsg.out small{font-size:clamp(18px,2.4vw,26px)}
