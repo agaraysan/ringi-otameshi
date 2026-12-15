@@ -161,6 +161,11 @@ body.at-login .main{padding:0;max-width:none}
 .lbl.back{background:var(--back-bg);color:var(--back)}
 .lbl.ok{background:var(--ok-bg);color:var(--ok)}
 .lbl.no{background:var(--no-bg);color:var(--no)}
+/* 訂正の様子（12/13 あがさん）：訂正中＝青（「あなたの番」のうすい青と見分けられるよう、濃い青に白い字）、訂正済み＝ピンク */
+.lbl.fixing{background:#1a5fd0;color:#fff}
+.lbl.fixdone{background:#ffd9e8;color:#99104d;box-shadow:inset 0 0 0 1px #f29abf}
+.alert.fixing{background:#e3eeff;border-color:#1a5fd0}
+.alert.fixing .ai{color:#1a5fd0}
 .lbl.line{background:#fff;border:1px solid var(--line-strong);color:var(--fg2);font-weight:400;font-size:12px;padding:0 6px}
 
 /* 知らせの帯 */
@@ -547,7 +552,7 @@ table.plain td{font-size:15px}
 body.busy{cursor:progress}
 body.busy::after{content:"";position:fixed;left:0;top:0;height:4px;width:40%;z-index:80;background:var(--yellow-300);animation:busy 1s ease-in-out infinite}
 @keyframes busy{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-/* ---- 便利な機能（催促・留守の代わり・探す・有給・予算・印刷） */
+/* ---- 便利な機能（催促・探す・有給・印刷） */
 #nav .badge.info{background:var(--ok-mark)}
 .lbl.info{background:#e6f5f3;color:#0b5e55}
 .lbl.sm{font-size:12px;padding:0 6px;margin-left:6px}
@@ -577,7 +582,7 @@ body.busy::after{content:"";position:fixed;left:0;top:0;height:4px;width:40%;z-i
 #sf .rng input[type=date]{width:172px}
 .sbar .sbtn{display:flex;gap:8px;align-items:center}
 .lfoot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 24px;border-top:1px solid var(--line)}
-/* 申請の画面の残り（有給・予算） */
+/* 申請の画面の残り（有給） */
 .infobox{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:8px;background:var(--gray-50);border:1px solid var(--line)}
 .infobox > .ic{color:var(--key);margin-top:2px}
 .infobox > div{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -593,12 +598,6 @@ body.busy::after{content:"";position:fixed;left:0;top:0;height:4px;width:40%;z-i
 .kvt.slim th,.kvt.slim td{padding:8px 0;background:none;font-size:15px}
 .kvt.slim th{width:auto;padding-right:16px}
 .kvt.slim td{text-align:right}
-.panel.budget .bbar{height:12px;margin:4px 0 8px}
-.budt .bcell{min-width:150px}
-.budt .bcell .bbar{margin:0 0 2px}
-.budt tr.over td{background:var(--back-bg)}
-.bedit{display:inline-flex;gap:6px;align-items:center}
-#bgAmt{min-height:36px;width:130px;height:36px;border:1px solid var(--line-input);border-radius:6px;padding:0 8px;text-align:right}
 /* 有給 */
 .lvrow{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end}
 .lvrow > div{display:flex;flex-direction:column}
@@ -609,7 +608,6 @@ body.busy::after{content:"";position:fixed;left:0;top:0;height:4px;width:40%;z-i
 .five > span:first-child{font-weight:700;font-size:15px}
 .five .bbar{flex:1;max-width:240px;margin:0}
 .five.ok .bbar .u{background:var(--ok-mark)}
-.awayt td{vertical-align:middle}
 /* ---- 稟議の流れを広げる（期限・合議・回覧・購入・取り下げ） */
 .lbl.line.sm{margin-left:6px}
 .c-ttl .sub .lbl.sm{margin-left:6px}
@@ -2287,6 +2285,8 @@ body.pv-open{overflow:hidden}
 
 /* 決裁のあとの訂正（12/5）：直したところ（訂正前・訂正後）、訂正の理由、訂正の履歴、A4の「訂正あり」 */
 .fixcard{border-color:#9fd6cc}
+.fixcard.ing{border-color:#1a5fd0;box-shadow:inset 4px 0 0 #1a5fd0}
+.fixcard.done{border-color:#f29abf;box-shadow:inset 4px 0 0 #e8659a}
 .fixcard h2{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .fixcard h2 .ic{width:20px;height:20px;color:#0b5e55}
 .fixwhy{background:#eef8f6;border-radius:8px;padding:10px 14px;margin:0 0 12px}
@@ -2523,6 +2523,7 @@ input.masked { -webkit-text-security: disc; }
   .a4bar .a4chg{background:#fff4e5;border-color:#b45309;color:#7c2d12}
   .a4bar .a4chg:hover{background:#ffe7c2;border-color:#9a3412;color:#7c2d12}
   .a4bar{align-items:flex-start}
+  .a4bar #nfReceipt{order:3;flex:1 1 100%;max-width:210mm}   /* 12/13 経費の精算：領収書の読み取りは紙の上の帯に */
   /* 紙：A4 の縦横（210×297mm）。狭い画面では同じ縦横のまま小さく */
   .a4mode > .a4paper{width:min(210mm,100%);aspect-ratio:210 / 297;height:auto;margin:0 auto;padding:9mm 10mm;box-sizing:border-box;border:0;border-radius:2px;box-shadow:0 4px 18px rgba(0,0,0,.14);background:#fff;color:#000;container-type:inline-size;position:relative;min-height:0}
   .a4mode > .a4paper.a4long{aspect-ratio:auto;min-height:297mm}
@@ -2574,7 +2575,7 @@ input.masked { -webkit-text-security: disc; }
   .a4mode #a4WhoRow{order:-39}   /* 12/12 あがさん「申請者の方を上に」：申請者・設置部署の行→件名の行 */
   .a4mode #fw_buydept{order:-38}   /* 12/12 あがさん：購入部署は申請者の隣（申請者の部署が自動で入る） */
   .a4mode #nfProxyWrap{order:-37}
-  .a4mode #a4AmtRow{order:-22}
+  .a4mode #a4AmtRow,.a4mode #nfAmountWrap{order:-22}   /* 12/13 明細の合計でない種類は、金額の欄に書く */
   #a4Who,#a4AmtRow > div{font-size:14px}
   #a4Who .sub,#a4AmtSub{display:block;font-size:11px;color:var(--fg2)}
   #a4Amt{font-size:16px}
@@ -2927,3 +2928,72 @@ body.kiosk .topnav{display:none !important}
 .acrevt tr.muted td{color:var(--muted,#667)}
 .acrevl{margin:6px 0 0 1.2em;padding:0}
 .acrevl li{margin:2px 0}
+
+/* 12/13 あがさん「年調もA4に」：年末調整の申告（パソコン）。購入伝票と同じ紙の形・黒い罫線の表。入りきらない分は縦に伸ばす（仮） */
+@media (min-width:761px){
+  .nmA4{margin:0 0 16px;background:#e9edf3;border-radius:12px;padding:16px}
+  /* 紙（申請の a4paper とは別の名前にする：申請の紙の並べ方の処理がこちらにかからないように） */
+  .nmA4 > .nmpaper{display:block;width:min(210mm,100%);min-height:297mm;margin:0 auto;padding:9mm 10mm;box-sizing:border-box;border-radius:2px;box-shadow:0 4px 18px rgba(0,0,0,.14);background:#fff;color:#000;position:relative}
+  .nmpaper .nmtop{position:relative;margin-bottom:3mm}
+  .nmpaper .nmtop .pdtop{position:absolute;top:0;right:0}
+  .nmpaper .nmtop .pdno{font-size:9pt;line-height:1.5}
+  .nmpaper .nmtop .pdtitle{font-size:20pt;margin:1mm 0 3mm;padding-top:1mm}
+  .nmpaper .nmwhoform{margin-bottom:3mm}
+  .nmpaper > .panel{border:0;border-radius:0;box-shadow:none;background:none;padding:0;margin:0 0 3mm}
+  .nmpaper > .panel > h2{margin:0;padding:3px 8px;border:1px solid #000;border-bottom:0;background:#e6e6e6;font-size:13px;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .nmpaper > .panel > .hint,.nmpaper > .panel > p{margin:0;padding:4px 8px;border:1px solid #000;border-bottom:0;font-size:11.5px;line-height:1.5}
+  .nmpaper > .panel > .alert{margin:0;border-radius:0;border:1px solid #000;border-bottom:0}
+  .nmpaper .nmh3{margin:0;padding:3px 8px;font-size:12.5px;background:#f2f2f2}
+  .nmpaper .nmrows{margin:0;gap:0;padding:0}
+  .nmpaper > .panel > .nmrows{border:1px solid #000}
+  .nmpaper .nmrow{border:0;border-bottom:1px solid #000;border-radius:0;padding:4px 8px 6px;background:#fff}
+  .nmpaper .nmrow .form{margin-top:4px}
+  .nmpaper .nmrows > .btn{margin:6px 8px}
+  .nmpaper .chk{padding:6px 8px}
+  /* 出した中身（見るだけ）も同じ表に */
+  .nmpaper .nmsum{display:block;border-top:1px solid #000}
+  .nmpaper .nmsg h3{margin:0;padding:3px 8px;border-left:1px solid #000;border-right:1px solid #000;border-bottom:1px solid #000;background:#f2f2f2;font-size:12.5px;color:#000}
+  .nmpaper .nmsg dl{grid-template-columns:28mm minmax(0,1fr) 28mm minmax(0,1fr);gap:0;border-left:1px solid #000;font-size:13px}
+  .nmpaper .nmsg dt,.nmpaper .nmsg dd{padding:4px 8px;border-right:1px solid #000;border-bottom:1px solid #000}
+  .nmpaper .nmsg dt{background:#f2f2f2;color:#000;font-weight:700;font-size:12px}
+}
+
+/* ---- 12/15 あがさん「有給・特休の用紙はA5でいいよ」：有給休暇届・特別休暇届は、用紙と同じA5（148×210mm）で書く・確かめる・印刷する */
+.a4.a5{width:148mm;min-height:210mm;padding:9mm 10mm}
+.printdoc .pda5lead{text-align:center;font-size:10pt;margin:-1mm 0 3mm;letter-spacing:.05em}
+.printdoc.a5{font-size:9.5pt}
+.printdoc.a5 .pdno{font-size:8pt}
+.printdoc.a5 .pdtitle{font-size:17pt;margin:1mm 0 2mm}
+.printdoc.a5 .a4pg{font-size:9pt}
+.printdoc.a5 .a4pg > .pc{grid-template-columns:22mm minmax(0,1fr);min-height:7mm}
+.printdoc.a5 .a4pg .pl{font-size:8.5pt;padding:1mm 1.5mm}
+.printdoc.a5 .a4pg .pv{padding:1mm 2mm}
+.printdoc.a5 .a4pg > .pc[data-k="body"] .pv{min-height:16mm}
+.printdoc.a5 .pstamp{margin-top:3mm}
+.printdoc.a5 .pstamp .pb{height:16mm}
+.printdoc.a5 .pstamp .pw{min-height:6mm}
+.printdoc.a5 .pfoot{margin-top:4mm;font-size:7pt}
+@page a5{size:A5 portrait;margin:10mm}
+@media print{ .printdoc.a5{page:a5} }
+@media (min-width:761px){
+  .a4conf .a4.a5{height:210mm}
+  .a4mode.a5 .a4bar{max-width:148mm}
+  .a4mode > .a4paper.a5{width:min(148mm,100%);aspect-ratio:148 / 210;padding:6mm 7mm}
+  .a4mode > .a4paper.a5.a4long{aspect-ratio:auto;min-height:210mm}
+  .a4paper.a5 .printdoc .pdtop .pdno{font-size:8pt}
+  .a4paper.a5 .printdoc .pdtitle{font-size:17pt;margin:0 0 1mm}
+  .a4paper.a5 .printdoc .pstamp .pb{height:13mm}
+  .a4mode .a4paper.a5 .form .f,.a4mode .a4paper.a5 .form .f.a4half{grid-template-columns:21mm minmax(0,1fr);column-gap:6px;min-height:30px}
+  .a4mode .a4paper.a5 .form .f > .fl{font-size:11.5px;padding:2px 4px 2px 6px}
+  .a4mode .a4paper.a5 .form input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]),.a4mode .a4paper.a5 .form select,.a4mode .a4paper.a5 .form textarea{min-height:27px;font-size:13px;padding:2px 6px}
+  .a4mode .a4paper.a5 #nfBody{min-height:64px;height:72px}
+  .a4mode .a4paper.a5 #nfLeave .infobox{padding:6px 10px;font-size:12px;gap:8px}
+  .a4mode .a4paper.a5 #nfLeave .infobox b{font-size:13px}
+  .a4mode .a4paper.a5 #a5Days{font-size:13px;padding:2px 0}
+  .a4mode .a4paper.a5 .a4head::before{top:4mm;font-size:13px}
+}
+/* 12/15 欠勤・遅刻・早退届：用紙のいちばん下の注意書き・診断書の案内 */
+.printdoc .pda5notes{margin:3mm 0 0;padding-left:5mm;font-size:8.5pt;line-height:1.5}
+.a4paper .a4foot .pda5notes{margin-top:2mm}
+.certnote[hidden]{display:none !important}
+.certnote{color:var(--back,#c4161c)}
