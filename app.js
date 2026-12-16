@@ -3488,6 +3488,8 @@ VIEWS.archive = function () {
 };
 // 12/15 A5の届の紙かどうか（画面の紙の大きさ・印刷の紙の大きさを分ける）
 const a5Doc = html => /class="printdoc [^"]*\ba5\b/.test(html || '');
+// 12/15 年末調整の用紙（国税庁の様式と同じ A4 横）
+const landDoc = html => /class="printdoc [^"]*\bnmland-doc\b/.test(html || '');
 // 書類をA4で印刷する入口（見本 → 印刷）。docs は '<div class="printdoc pmain">…</div>' の並び。1件1枚になる
 function printA4(docs) { docs = docs.filter(Boolean); if (docs.length) printPreview(docs, () => arcPrintNow(docs)); }
 function arcPrint(ids) { const all = arcAll(), its = ids.map(id => all.find(x => x.id === id)).filter(Boolean), docs = its.map(x => x.doc()).filter(Boolean);
@@ -4046,12 +4048,13 @@ function fitPrint(el) {
   const box = el.cloneNode(true);
   box.removeAttribute('aria-hidden');
   const a5 = el.classList.contains('a5');   // 12/15 A5の届：A5（148×210mm）の紙に収める
-  Object.assign(box.style, { display: 'block', position: 'absolute', left: '-10000px', top: '0', width: `${(a5 ? 128 : 182) * MM}px`, visibility: 'hidden', zoom: '1' });
+  const land = el.classList.contains('nmland-doc');   // 12/15 年末調整の用紙：A4 横（297×210mm）の紙に収める
+  Object.assign(box.style, { display: 'block', position: 'absolute', left: '-10000px', top: '0', width: `${(a5 ? 128 : land ? 281 : 182) * MM}px`, visibility: 'hidden', zoom: '1' });
   box.classList.add('measure');
   document.body.appendChild(box);
   const h = box.scrollHeight;
   box.remove();
-  const z = Math.min(1, ((a5 ? 188 : 262) * MM) / Math.max(1, h));
+  const z = Math.min(1, ((a5 ? 188 : land ? 192 : 262) * MM) / Math.max(1, h));
   el.style.zoom = z < 1 ? String(Math.floor(z * 1000) / 1000) : '';
   el.dataset.fit = z < 1 ? Math.round(z * 100) + '%' : '100%';
 }
@@ -4069,10 +4072,10 @@ function fitA4() {
 window.addEventListener('resize', () => requestAnimationFrame(fitA4));
 function printPreview(pages, go) {
   let ov = $('#pvov'); if (!ov) { ov = document.createElement('div'); ov.id = 'pvov'; ov.className = 'pvov'; document.body.appendChild(ov); }
-  const n5 = pages.filter(a5Doc).length, sz = [pages.length - n5 ? `A4 ${pages.length - n5}枚` : '', n5 ? `A5 ${n5}枚` : ''].filter(Boolean).join('・');
+  const n5 = pages.filter(a5Doc).length, nl = pages.filter(landDoc).length, sz = [pages.length - n5 - nl ? `A4 ${pages.length - n5 - nl}枚` : '', nl ? `A4横 ${nl}枚` : '', n5 ? `A5 ${n5}枚` : ''].filter(Boolean).join('・');
   ov.innerHTML = `<div class="pvbar"><b>${icon('print')}印刷の前に確かめてください（${sz}）</b><span class="sub">印刷の画面で「PDFに保存」を選ぶと、PDFで残せます。</span><span class="sp"></span>
     <button type="button" class="btn" data-a="pvClose">やめる</button><button type="button" class="btn primary" data-a="pvGo">${icon('print')}印刷する・PDFにする</button></div>
-    <div class="pvpages">${pages.map((h, i) => `<div class="a4${a5Doc(h) ? ' a5' : ''}"><span class="pvno">${i + 1}／${pages.length}</span>${h.replace(/class="printdoc /, 'class="printdoc onscreen ').replace(/ aria-hidden="true"/, '')}</div>`).join('')}</div>`;
+    <div class="pvpages">${pages.map((h, i) => `<div class="a4${a5Doc(h) ? ' a5' : landDoc(h) ? ' land' : ''}"><span class="pvno">${i + 1}／${pages.length}</span>${h.replace(/class="printdoc /, 'class="printdoc onscreen ').replace(/ aria-hidden="true"/, '')}</div>`).join('')}</div>`;
   ov.querySelectorAll('.printdoc').forEach(fitPrint); fitA4();
   ov.hidden = false; document.body.classList.add('pv-open');
   PV_GO = go; ov.querySelector('[data-a=pvGo]').focus();
@@ -8425,7 +8428,7 @@ function nmTodo() {
   return null;
 }
 const nmAdminN = () => { const p = nmDefault(); return p && can('nenmatsu') ? (S.nmD || []).filter(d => d.year === p.year && d.status === 'submitted').length : 0; };
-const nmBlank = () => ({ address: '', hh_name: '', hh_rel: '', self_dis: 'none', self_widow: 'none', student: false, spouse: { has: false, living: 'together' },
+const nmBlank = () => ({ kana: '', birth: '', zip: '', address: '', hh_name: '', hh_rel: '', self_dis: 'none', self_widow: 'none', student: false, inc: {}, spouse: { has: false, living: 'together', dis: 'none' },
   deps: [], life: [], social: [], quake: {}, small: {}, housing: false, prev_job: false, prev_employer: '', note: '' });
 const nmClone = o => JSON.parse(JSON.stringify(o));
 const nmGet = (o, path) => path.split('.').reduce((x, k) => x == null ? undefined : x[k], o);
@@ -8471,19 +8474,19 @@ function nmProblems(d, y = nmPeriod()?.year) {
 }
 // 入力の中身から、原本で出してもらう書類（受付の係の照合にも使う）
 function nmDocs(d, y = nmPeriod()?.year) {
-  const out = ['扶養控除等（異動）申告書（署名したもの。マイナンバーはこちらに書きます）',
-    `基礎控除申告書 兼 配偶者控除等申告書 兼 所得金額調整控除申告書（署名したもの${d.spouse?.has ? '。配偶者の欄も書く' : ''}）`];
+  // 12/15 用紙は、この画面で書いて印刷したもの（個人番号の欄に手で書く）
+  const out = [`扶養控除等（異動）申告書（${y ? nmReiwa(y + 1) + '分。' : ''}印刷して、個人番号の欄に手で書いたもの）`];
   const tk = (d.deps || []).filter(x => nmDepKind(x, y)?.[2] === 'tokutei_shinzoku');
-  if (tk.length) out.push(`特定親族特別控除申告書（${tk.map(x => x.name || '名前なし').join('・')}さんの分。今年から別の用紙）`);
-  if ((d.life || []).length || (d.social || []).length || (d.quake || {}).premium || (d.quake || {}).old || (d.small || {}).sb || (d.small || {}).ideco || (d.small || {}).dis) {
+  out.push(`基礎控除申告書 兼 配偶者控除等申告書 兼 特定親族特別控除申告書 兼 所得金額調整控除申告書（印刷したもの${d.spouse?.has ? '。配偶者の欄あり' : ''}${tk.length ? `。特定親族 ${tk.map(x => x.name || '名前なし').join('・')}さん` : ''}）`);
+  if (nmNeedHoken(d)) {
     const u = nmU23(d, y);
-    out.push(`保険料控除申告書（署名したもの${u && (d.life || []).some(x => x.kind === 'general') ? `。「23歳未満の扶養親族」の欄に ${u.name || '名前なし'}さんを書く` : ''}）`);
+    out.push(`保険料控除申告書（印刷したもの${u && (d.life || []).some(x => x.kind === 'general') ? `。「23歳未満の扶養親族」の欄に ${u.name || '名前なし'}さん` : ''}）`);
   }
   if ((d.life || []).length) out.push(`生命保険料控除証明書（${d.life.length}件）`);
   if ((d.quake || {}).premium || (d.quake || {}).old) out.push('地震保険料控除証明書');
   if ((d.social || []).length) out.push(`社会保険料（国民年金など）の控除証明書（${d.social.length}件）`);
-  if ((d.small || {}).sb || (d.small || {}).ideco || (d.small || {}).dis) out.push('小規模企業共済等掛金の払込証明書');
-  if (d.housing) out.push('住宅借入金等特別控除申告書と、金融機関の年末残高証明書');
+  if ((d.small || {}).sb || (d.small || {}).ideco || (d.small || {}).dis) out.push('小規模企業共済等掛金の払込証明書');   // 企業型の確定拠出年金は証明書が要らない
+  if (d.housing) out.push('住宅借入金等特別控除申告書（税務署から届いた紙に書いたもの）と、金融機関の年末残高証明書');
   if (d.prev_job) out.push('前の勤め先の源泉徴収票');
   if (d.student) out.push('勤労学生の証明書（学校が出すもの）');
   return out;
@@ -8492,23 +8495,29 @@ function nmDocs(d, y = nmPeriod()?.year) {
 function nmLines(d, yr = nmPeriod()?.year) {
   const L = [], add = (g, k, v) => L.push([g, k, v == null || v === '' ? '—' : String(v)]);
   const y = v => isNum(v) ? yen(v) : '';
-  add('本人', '住所', d.address); add('本人', '世帯主', d.hh_name ? `${d.hh_name}（${d.hh_rel || '続柄なし'}）` : '');
+  if (d.kana) add('本人', 'フリガナ', d.kana); if (d.birth) add('本人', '生年月日', d.birth);   // 12/15 用紙の形にしたときに足した欄は、入っているときだけ
+  add('本人', '住所', `${d.zip ? '〒' + d.zip + ' ' : ''}${d.address || ''}`); add('本人', '世帯主', d.hh_name ? `${d.hh_name}（${d.hh_rel || '続柄なし'}）` : '');
+  if (isNum(d.inc?.rev)) add('本人', '給与の収入の見積額', y(d.inc.rev)); if (isNum(d.inc?.other)) add('本人', '給与以外の所得の見積額', y(d.inc.other));
+  if (nmSelfTotal(d) != null) add('本人', '合計所得金額の見積額', `${y(nmSelfTotal(d))}（区分Ⅰ ${nmKubun1(nmSelfTotal(d)) === 'X' ? '1,000万円超' : nmKubun1(nmSelfTotal(d))}・基礎控除 ${y(nmKiso(nmSelfTotal(d)))}）`);
   add('本人', '障害者', NM_DIS[d.self_dis] || 'なし'); add('本人', '寡婦・ひとり親', NM_WID[d.self_widow] || 'なし'); add('本人', '勤労学生', d.student ? 'あてはまる' : 'なし');
   const s = d.spouse || {};
   add('配偶者', '配偶者', s.has ? `${s.name || ''}（${s.kana || ''}）` : 'いない');
-  if (s.has) { add('配偶者', '生年月日', s.birth); add('配偶者', '所得の見積額', y(s.income)); add('配偶者', '同居・別居', NM_LIV[s.living]); const sk = nmSpouseKind(s, yr); if (sk) add('配偶者', '区分', sk[1]); }
+  if (s.has) { add('配偶者', '生年月日', s.birth); if (isNum(s.rev) || isNum(s.other)) add('配偶者', '給与の収入・給与以外の所得', `${y(s.rev) || '—'}・${y(s.other) || '—'}`);
+    add('配偶者', '所得の見積額', y(s.income)); add('配偶者', '同居・別居', NM_LIV[s.living] + (s.living === 'apart' && s.addr ? `（${s.addr}）` : '')); if (s.nonres) add('配偶者', '非居住者', 'あてはまる');
+    if (s.dis && s.dis !== 'none') add('配偶者', '障害者', NM_DIS[s.dis]); const sk = nmSpouseKind(s, yr); if (sk) add('配偶者', '区分', sk[1]);
+    const sa = nmSpouseAmt(d, yr); if (sa.koujo != null || sa.toku != null) add('配偶者', sa.koujo != null ? '配偶者控除の額' : '配偶者特別控除の額', y(sa.koujo ?? sa.toku)); }
   add('扶養する親族', '人数', `${(d.deps || []).length}人`);
-  (d.deps || []).forEach((x, i) => add('扶養する親族', `${i + 1}人目`, `${x.name || ''}（${x.kana || ''}）・${x.rel || ''}・${x.birth || ''}生・所得 ${y(x.income) || '—'}・${NM_LIV[x.living] || ''}${x.dis && x.dis !== 'none' ? '・' + NM_DIS[x.dis] : ''}${nmDepKind(x, yr) ? '・' + nmDepKind(x, yr)[1] : ''}`));
+  (d.deps || []).forEach((x, i) => add('扶養する親族', `${i + 1}人目`, `${x.name || ''}（${x.kana || ''}）・${x.rel || ''}・${x.birth || ''}生・所得 ${y(x.income) || '—'}・${NM_LIV[x.living] || ''}${x.dis && x.dis !== 'none' ? '・' + NM_DIS[x.dis] : ''}${nmDepKind(x, yr) ? '・' + nmDepKind(x, yr)[1] : ''}${x.living === 'apart' && x.addr ? `・${x.addr}` : ''}${x.nonres ? '・非居住者' : ''}${x.move ? `・異動 ${x.move}` : ''}${nmTokuteiAmt(x.income) != null && nmDepKind(x, yr)?.[2] === 'tokutei_shinzoku' ? `・特定親族特別控除 ${y(nmTokuteiAmt(x.income))}` : ''}`));
   if (nmU23(d, yr)) add('生命保険', '23歳未満の扶養親族', `${nmU23(d, yr).name || ''}（一般の生命保険料の上限が6万円・令和8年分の特例）`);
-  (d.life || []).forEach((x, i) => add('生命保険', `${i + 1}件目`, `${x.company || ''}・${NM_LIFE[x.kind] || ''}・${x.sys === 'old' ? '旧' : '新'}・${y(x.premium) || '金額なし'}`));
-  if (!(d.life || []).length) add('生命保険', '生命保険', 'なし');
+  (d.life || []).forEach((x, i) => add('生命保険', `${i + 1}件目`, `${x.company || ''}・${NM_LIFE[x.kind] || ''}・${x.sys === 'old' ? '旧' : '新'}・${y(x.premium) || '金額なし'}${[x.type, x.term, x.holder && `契約者 ${x.holder}`, x.payee && `受取人 ${x.payee}`, x.start && `支払開始 ${x.start}`].filter(Boolean).map(v => '・' + v).join('')}`));
+  if (!(d.life || []).length) add('生命保険', '生命保険', 'なし'); else add('生命保険', '生命保険料控除額（自動）', y(nmLifeCalc(d, yr).total));
   const q = d.quake || {};
-  add('地震保険', '地震保険', q.company || q.premium || q.old ? `${q.company || ''}・${y(q.premium) || '0円'}${q.old ? `・旧長期 ${y(q.old)}` : ''}` : 'なし');
-  (d.social || []).forEach((x, i) => add('社会保険料', `${i + 1}件目`, `${NM_SOC[x.kind] || ''}・${x.payee || ''}の分・${y(x.amount) || '金額なし'}`));
+  add('地震保険', '地震保険', q.company || q.premium || q.old ? `${q.company || ''}${[q.type, q.term, q.holder && `契約者 ${q.holder}`].filter(Boolean).map(v => '・' + v).join('')}・${y(q.premium) || '0円'}${q.old ? `・旧長期 ${y(q.old)}` : ''}・控除額 ${y(nmQuakeCalc(d).total)}` : 'なし');
+  (d.social || []).forEach((x, i) => add('社会保険料', `${i + 1}件目`, `${NM_SOC[x.kind] || ''}・${x.to ? x.to + '・' : ''}${x.payee || ''}の分・${y(x.amount) || '金額なし'}`));
   if (!(d.social || []).length) add('社会保険料', '自分で払った社会保険料', 'なし');
   const m = d.small || {};
-  add('共済・iDeCo', '小規模企業共済・iDeCoなど', m.sb || m.ideco || m.dis ? [m.sb ? `小規模企業共済 ${y(m.sb)}` : '', m.ideco ? `iDeCo ${y(m.ideco)}` : '', m.dis ? `心身障害者扶養共済 ${y(m.dis)}` : ''].filter(Boolean).join('・') : 'なし');
-  add('その他', '住宅ローン控除', d.housing ? '受ける（2年目以降）' : 'なし');
+  add('共済・iDeCo', '小規模企業共済・iDeCoなど', m.sb || m.dc || m.ideco || m.dis ? [m.sb ? `小規模企業共済 ${y(m.sb)}` : '', m.dc ? `企業型の確定拠出年金 ${y(m.dc)}` : '', m.ideco ? `iDeCo ${y(m.ideco)}` : '', m.dis ? `心身障害者扶養共済 ${y(m.dis)}` : ''].filter(Boolean).join('・') : 'なし');
+  add('その他', '住宅ローン控除', d.housing ? '受ける（2年目以降・申告書は紙）' : 'なし');
   add('その他', '前の勤め先', d.prev_job ? d.prev_employer || '（名前なし）' : 'なし');
   if (d.note) add('その他', '担当への連絡', d.note);
   return L;
@@ -8560,39 +8569,59 @@ function nmForm(d, last) {
   const D = NM.draft;
   const rows = (k, title, one, mk) => `<div class="nmrows wide">${(D[k] || []).map((x, i) => `<div class="nmrow"><div class="nmrh"><b>${title} ${i + 1}</b><button class="btn sm text danger" type="button" data-a="hNmDel" data-k="${k}" data-i="${i}">${icon('x')}消す</button></div><div class="form">${mk(i)}</div></div>`).join('')}
     <button class="btn sm" type="button" data-a="hNmAdd" data-k="${k}">${icon('new')}${one}を足す</button></div>`;
-  const pr = nmProblems(D);
+  const pr = nmProblems(D), yr = d?.year || nmPeriod()?.year;
+  const bar = `<div class="actbar nmbar"><span class="nmleft">${pr.length ? `${icon('warn')}あと ${pr.length}か所` : `${icon('check')}出せます`}</span><span class="sp"></span>
+    <button class="btn" type="button" data-a="hNmSave">${icon('doc')}下書きを保存</button>
+    <button class="btn primary" type="button" data-a="hNmSubmit">${icon('send')}${d?.status === 'returned' ? '直して出し直す' : '提出する'}</button></div>
+  <div id="nmProb">${NM.showProb && pr.length ? `<section class="alert back"><span class="ai">${icon('warn')}</span><div class="ax"><b>まだ足りないところがあります</b><ul>${pr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></section>` : ''}</div>`;
+  const diffP = last ? `<details class="panel nmdiffp"><summary>去年（${last.year}年）から変わったところを見る</summary>${nmDiffHtml(nmDiff(last.data, D), last.year)}</details>` : '';
+  // 12/15 パソコン：国税庁の今年の用紙と同じ形（A4横の3枚）に書く。用紙にない欄（住宅ローン・前の勤め先・担当への連絡）は下に
+  if (a4Desk()) return `<form id="nmF" class="nmform nmformpc" novalidate>${nmSheetsHtml(D, yr, P(S.me.id), true)}
+    <section class="panel nmextra"><h2>用紙の外のこと</h2><div class="form">
+      ${nmChk('housing', '住宅ローン控除を受ける（2年目以降。住宅借入金等特別控除申告書は、税務署から届いた紙に書いて出します）')}${nmChk('prev_job', '今年、前の勤め先から給料をもらった（年の途中で入った）')}
+      ${D.prev_job ? nmIn('prev_employer', '前の勤め先の名前', { wide: true }) : ''}
+      <label class="f wide"><span class="fl">担当への連絡<span class="opt">なければ空</span></span><textarea data-nk="note" rows="2">${esc(D.note || '')}</textarea></label></div></section>
+    ${diffP}${bar}</form>`;
   requestAnimationFrame(nmA4Pair);
+  const calcNote = t => `<div class="wide nmkind"><span class="hint">${t}</span></div>`;
+  const tot = nmSelfTotal(D), sa = nmSpouseAmt(D, yr), lc = nmLifeCalc(D, yr);
   return `<form id="nmF" class="nmform" novalidate>
   <div class="a4mode nmA4"><section class="nmpaper">${nmPaperHead(d?.year || nmPeriod()?.year, d)}
   <section class="panel"><h2>1. あなたのこと</h2><div class="form">
-    ${nmIn('address', '住所', { wide: true, ph: tri('架空で（例：〇〇市△△町1-2）') })}
+    ${nmIn('kana', 'あなたのフリガナ')}${nmIn('birth', 'あなたの生年月日', { date: true })}
+    ${nmIn('zip', '郵便番号', { ph: '000-0000' })}${nmIn('address', '住所', { wide: true, ph: tri('架空で（例：〇〇市△△町1-2）') })}
     ${nmIn('hh_name', '世帯主の氏名')}${nmIn('hh_rel', '世帯主との続柄', { ph: 'あなたが世帯主なら「本人」' })}
     ${nmSel('self_dis', '障害者', NM_DIS)}${nmSel('self_widow', '寡婦・ひとり親', NM_WID)}
-    ${nmChk('student', '勤労学生にあてはまる')}</div></section>
+    ${nmChk('student', '勤労学生にあてはまる')}
+    ${nmIn('inc.rev', '今年の給与の収入の見積額（年収・円）', { num: true, ph: '例：4500000' })}${nmIn('inc.other', '給与以外の所得の見積額（円）', { num: true, opt: 'なければ空' })}
+    ${tot != null ? calcNote(`合計所得金額の見積額 ${yen(tot)}・区分Ⅰ ${nmKubun1(tot) === 'X' ? '1,000万円超' : nmKubun1(tot)}・基礎控除の額 ${yen(nmKiso(tot))}（自動）`) : ''}</div></section>
   <section class="panel"><h2>2. 配偶者</h2><div class="form">${nmChk('spouse.has', '配偶者がいる')}
     ${D.spouse?.has ? `${nmIn('spouse.name', '氏名')}${nmIn('spouse.kana', 'ふりがな')}${nmIn('spouse.birth', '生年月日', { date: true })}
-      ${nmIn('spouse.income', 'その年の所得の見積額（円）', { num: true, ph: 'ないときは 0' })}${nmSel('spouse.living', '同居・別居', NM_LIV)}${(k => k ? `<div class="wide nmkind"><span class="lbl ${k[0]} sm">${k[1]}</span><span class="hint">所得${nmRule(nmPeriod()?.year).dep / 10000}万円以下は配偶者控除、${nmRule(nmPeriod()?.year).spouseMax / 10000}万円以下は配偶者特別控除</span></div>` : '')(nmSpouseKind(D.spouse, nmPeriod()?.year))}` : ''}</div></section>
+      ${nmIn('spouse.rev', '配偶者の給与の収入の見積額（年収・円）', { num: true, ph: 'ないときは 0' })}${nmIn('spouse.other', '配偶者の給与以外の所得（円）', { num: true, opt: 'なければ空' })}
+      ${isNum(D.spouse.income) ? calcNote(`配偶者の所得の見積額 ${yen(D.spouse.income)}${sa.koujo != null ? `・配偶者控除 ${yen(sa.koujo)}` : sa.toku != null ? `・配偶者特別控除 ${yen(sa.toku)}` : ''}（自動）`) : ''}
+      ${nmSel('spouse.living', '同居・別居', NM_LIV)}${D.spouse.living === 'apart' ? nmIn('spouse.addr', '配偶者の住所', { wide: true }) : ''}${nmSel('spouse.dis', '配偶者の障害', NM_DIS)}${nmChk('spouse.nonres', '配偶者は非居住者（日本に住所がない）')}${(k => k ? `<div class="wide nmkind"><span class="lbl ${k[0]} sm">${k[1]}</span><span class="hint">所得${nmRule(nmPeriod()?.year).dep / 10000}万円以下は配偶者控除、${nmRule(nmPeriod()?.year).spouseMax / 10000}万円以下は配偶者特別控除</span></div>` : '')(nmSpouseKind(D.spouse, nmPeriod()?.year))}` : ''}</div></section>
   <section class="panel"><h2>3. 扶養する親族</h2><p class="hint">所得の見積額が${nmRule(nmPeriod()?.year).dep / 10000}万円以下（給与だけなら年収${nmRule(nmPeriod()?.year).dep / 10000 + 74}万円以下）の家族を入れます。16歳未満の子も入れてください（住民税で使います）。${nmRule(nmPeriod()?.year).tokutei ? `<b>19〜22歳で${nmRule(nmPeriod()?.year).dep / 10000}万円を超え${nmRule(nmPeriod()?.year).tokutei / 10000}万円以下</b>の家族も入れてください（「特定親族」になり、別の申告書を出します）。` : ''}区分は生年月日と所得から自動で出します。</p>
     ${rows('deps', '親族', '親族', i => `${nmIn(`deps.${i}.name`, '氏名')}${nmIn(`deps.${i}.kana`, 'ふりがな')}${nmIn(`deps.${i}.rel`, '続柄', { ph: '例：子・母' })}${nmIn(`deps.${i}.birth`, '生年月日', { date: true })}
-      ${nmIn(`deps.${i}.income`, '所得の見積額（円）', { num: true, ph: 'ないときは 0' })}${nmSel(`deps.${i}.living`, '同居・別居', NM_LIV)}${nmSel(`deps.${i}.dis`, '障害', NM_DIS)}${(k => k ? `<div class="wide nmkind"><span class="lbl ${k[0]} sm">${k[1]}</span></div>` : '')(nmDepKind(D.deps[i], nmPeriod()?.year))}`)}</section>
+      ${nmIn(`deps.${i}.income`, '所得の見積額（円）', { num: true, ph: 'ないときは 0' })}${nmSel(`deps.${i}.living`, '同居・別居', NM_LIV)}${D.deps[i].living === 'apart' ? nmIn(`deps.${i}.addr`, '住所', { wide: true }) : ''}${nmSel(`deps.${i}.dis`, '障害', NM_DIS)}
+      ${nmIn(`deps.${i}.move`, '異動月日及び事由', { opt: 'あれば', ph: '例：3/1 出生' })}${nmChk(`deps.${i}.nonres`, '非居住者（日本に住所がない）')}${(k => k ? `<div class="wide nmkind"><span class="lbl ${k[0]} sm">${k[1]}</span></div>` : '')(nmDepKind(D.deps[i], nmPeriod()?.year))}`)}</section>
   <section class="panel"><h2>4. 生命保険</h2><p class="hint">証明書（はがき）を見て入れてください。「新」「旧」も証明書に書いてあります。</p>
-    ${(u => u ? `<section class="alert info"><span class="ai">${icon('info')}</span><div class="ax"><b>今年は、一般の生命保険料の上限が6万円になります</b><p>23歳未満の扶養親族（${esc(u.name || '名前なし')}さん）がいるためです（令和8年分の特例）。紙の保険料控除申告書の「23歳未満の扶養親族」の欄に、この人の名前を書いてください。金額の計算は担当（財務部総務）と給与のソフトで行います。</p></div></section>` : '')(nmU23(D, nmPeriod()?.year))}
-    ${rows('life', '生命保険', '生命保険', i => `${nmIn(`life.${i}.company`, '会社名')}${nmSel(`life.${i}.kind`, '種類', NM_LIFE)}${nmSel(`life.${i}.sys`, '新旧', { new: '新制度', old: '旧制度' })}${nmIn(`life.${i}.premium`, '年間の保険料（円）', { num: true })}`)}</section>
+    ${(u => u ? `<section class="alert info"><span class="ai">${icon('info')}</span><div class="ax"><b>今年は、一般の生命保険料の上限が6万円になります</b><p>23歳未満の扶養親族（${esc(u.name || '名前なし')}さん）がいるためです（令和8年分の特例）。保険料控除申告書の「23歳未満の扶養親族」の欄に、この人が自動で入ります。控除の額も用紙の計算式で自動で出します（税額の計算は給与のソフト）。</p></div></section>` : '')(nmU23(D, nmPeriod()?.year))}
+    ${rows('life', '生命保険', '生命保険', i => `${nmIn(`life.${i}.company`, '会社名')}${nmSel(`life.${i}.kind`, '種類', NM_LIFE)}${nmSel(`life.${i}.sys`, '新旧', { new: '新制度', old: '旧制度' })}${nmIn(`life.${i}.premium`, '年間の保険料（円）', { num: true })}
+      ${nmIn(`life.${i}.type`, '保険等の種類', { ph: '例：終身' })}${nmIn(`life.${i}.term`, '保険期間', { ph: '例：終身・10年' })}${nmIn(`life.${i}.holder`, '契約者の氏名')}${nmIn(`life.${i}.payee`, '受取人の氏名・続柄', { ph: '例：山田 花子・妻' })}
+      ${D.life[i].kind === 'pension' ? nmIn(`life.${i}.start`, '年金の支払開始日', { date: true }) : ''}`)}
+    ${(D.life || []).length ? calcNote(`生命保険料控除額 ${yen(lc.total)}（一般 ${yen(lc.i)}・介護医療 ${yen(lc.ro)}・個人年金 ${yen(lc.ha)}。用紙の計算式で自動）`) : ''}</section>
   <section class="panel"><h2>5. 地震保険・社会保険料・共済</h2><div class="form">
-    ${nmIn('quake.company', '地震保険の会社名', { opt: 'なければ空' })}${nmIn('quake.premium', '地震保険料（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('quake.old', '旧長期損害保険料（年間・円）', { num: true, opt: 'なければ空' })}</div>
+    ${nmIn('quake.company', '地震保険の会社名', { opt: 'なければ空' })}${nmIn('quake.premium', '地震保険料（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('quake.old', '旧長期損害保険料（年間・円）', { num: true, opt: 'なければ空' })}
+    ${D.quake?.company || D.quake?.premium || D.quake?.old ? `${nmIn('quake.type', '保険等の種類（目的）', { ph: '例：火災（家屋）' })}${nmIn('quake.term', '保険期間')}${nmIn('quake.holder', '契約者の氏名')}${calcNote(`地震保険料控除額 ${yen(nmQuakeCalc(D).total)}（自動）`)}` : ''}</div>
     <h3 class="nmh3">自分で払った社会保険料（国民年金など。給料から引かれた分は入れない）</h3>
-    ${rows('social', '社会保険料', '社会保険料', i => `${nmSel(`social.${i}.kind`, '種類', NM_SOC)}${nmIn(`social.${i}.payee`, 'だれの分か', { ph: '例：本人・子' })}${nmIn(`social.${i}.amount`, '今年払った金額（円）', { num: true })}`)}
-    <div class="form">${nmIn('small.sb', '小規模企業共済（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('small.ideco', 'iDeCo（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('small.dis', '心身障害者扶養共済（年間・円）', { num: true, opt: 'なければ空' })}</div></section>
+    ${rows('social', '社会保険料', '社会保険料', i => `${nmSel(`social.${i}.kind`, '種類', NM_SOC)}${nmIn(`social.${i}.to`, '支払先', { ph: '例：日本年金機構' })}${nmIn(`social.${i}.payee`, 'だれの分か', { ph: '例：本人・子' })}${nmIn(`social.${i}.amount`, '今年払った金額（円）', { num: true })}`)}
+    <div class="form">${nmIn('small.sb', '小規模企業共済（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('small.dc', '企業型の確定拠出年金（自分で払った分・年間・円）', { num: true, opt: 'なければ空' })}${nmIn('small.ideco', 'iDeCo（年間・円）', { num: true, opt: 'なければ空' })}${nmIn('small.dis', '心身障害者扶養共済（年間・円）', { num: true, opt: 'なければ空' })}</div></section>
   <section class="panel"><h2>6. その他</h2><div class="form">
-    ${nmChk('housing', '住宅ローン控除を受ける（2年目以降）')}${nmChk('prev_job', '今年、前の勤め先から給料をもらった（年の途中で入った）')}
+    ${nmChk('housing', '住宅ローン控除を受ける（2年目以降。申告書は紙で出します）')}${nmChk('prev_job', '今年、前の勤め先から給料をもらった（年の途中で入った）')}
     ${D.prev_job ? nmIn('prev_employer', '前の勤め先の名前', { wide: true }) : ''}
     <label class="f wide"><span class="fl">担当への連絡<span class="opt">なければ空</span></span><textarea data-nk="note" rows="2">${esc(D.note || '')}</textarea></label></div></section>
   </section></div>
-  ${last ? `<details class="panel nmdiffp"><summary>去年（${last.year}年）から変わったところを見る</summary>${nmDiffHtml(nmDiff(last.data, D), last.year)}</details>` : ''}
-  <div class="actbar nmbar"><span class="nmleft">${pr.length ? `${icon('warn')}あと ${pr.length}か所` : `${icon('check')}出せます`}</span><span class="sp"></span>
-    <button class="btn" type="button" data-a="hNmSave">${icon('doc')}下書きを保存</button>
-    <button class="btn primary" type="button" data-a="hNmSubmit">${icon('send')}${d?.status === 'returned' ? '直して出し直す' : '提出する'}</button></div>
-  <div id="nmProb">${NM.showProb && pr.length ? `<section class="alert back"><span class="ai">${icon('warn')}</span><div class="ax"><b>まだ足りないところがあります</b><ul>${pr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></section>` : ''}</div>
+  ${diffP}${bar}
   </form>`;
 }
 
@@ -8604,7 +8633,7 @@ VIEWS.nenmatsu = function () {
   if (NM.who !== S.me.id) { NM.who = S.me.id; NM.started = false; NM.key = null; NM.draft = null; }   // 人が替わったら、入れかけの中身は捨てる
   const key = `${S.me.id}:${y}:${d ? d.id + ':' + d.updated_at : 'new'}`;
   if (NM.key !== key) { NM.key = key; NM.draft = d ? nmClone(d.data) : null; NM.showProb = false; }
-  const head = nmYearTabs() + pageHead(`年末調整（${y}年分）`, `受付は ${md(p.accept_from)}〜${md(p.deadline)}（締め切り）。<b>マイナンバーはここには入れません</b>（紙の申告書に書いて出します）。税金の計算は給与のソフトで行います。`);
+  const head = nmYearTabs() + pageHead(`年末調整（${y}年分）`, `受付は ${md(p.accept_from)}〜${md(p.deadline)}（締め切り）。<b>マイナンバーはここには入れません</b>（印刷した申告書の個人番号の欄に、手で書きます）。申告書は国税庁の今年の用紙と同じ形です。控除の額は自動で出し、税金の計算は給与のソフトで行います。`);
   const past = (S.nmD || []).filter(x => x.staff_id === S.me.id && x.year < y).sort((a, b) => b.year - a.year);
   const pastP = past.length ? `<details class="panel"><summary>前の年の提出（${past.map(x => x.year + '年').join('・')}）</summary>${past.map(x => `<h3 class="nmh3">${x.year}年分 <span class="lbl ${NMST[nmState(x)][0]} sm">${NMST[nmState(x)][1]}</span></h3>${nmSummary(x.data, x.year)}`).join('')}</details>` : '';
   const note = p.note ? `<section class="alert info"><span class="ai">${icon('info')}</span><div class="ax"><b>担当から</b><p>${esc(p.note)}</p></div></section>` : '';
@@ -8618,8 +8647,9 @@ VIEWS.nenmatsu = function () {
       ${d.status === 'submitted' && !d.received_on ? '<p>直したいときは「提出を取り下げる」で下書きに戻せます（担当が原本を受け取る前だけ）。</p>' : ''}</div>
       ${d.status === 'submitted' && !d.received_on ? `<button class="btn" type="button" data-a="hNmUnsubmit" data-y="${y}">${icon('undo')}提出を取り下げる</button>` : ''}</section>
     <section class="panel"><h2>原本で出すもの（${docs.length}つ）</h2><ul class="nmdocs">${docs.map(x => `<li>${icon(d.received_on ? 'check' : 'file')}${esc(x)}</li>`).join('')}</ul>
-      <p class="hint">入力の中身から自動で選んでいます。郵送か、担当の窓口へ。</p></section>
-    <div class="a4mode nmA4"><section class="nmpaper">${nmPaperHead(d.year, d)}<section class="panel"><h2>出した中身</h2>${nmSummary(d.data, d.year)}</section></section></div>${pastP}`;
+      <p class="hint">入力の中身から自動で選んでいます。申告書は「用紙を印刷」で印刷し、個人番号の欄に手で書いてから、郵送か担当の窓口へ。</p>
+      ${a4Desk() ? '' : `<p class="hint">申告書の印刷は、パソコンで開いて「用紙を印刷」から行えます。</p>`}</section>
+    ${a4Desk() ? nmSheetsHtml(d.data, d.year, P(S.me.id), false) : `<section class="panel"><h2>出した中身</h2>${nmSummary(d.data, d.year)}</section>`}${pastP}`;
   }
   const ret = d?.status === 'returned' ? `<section class="alert back"><span class="ai">${icon('back')}</span><div class="ax"><b>担当から差し戻されました（${fmtDay(d.returned_at)}）</b><p>理由：${esc(d.return_reason || '')}</p><p>直して「直して出し直す」を押してください（締め切りのあとでも直せます）。</p></div></section>` : '';
   if (why) return `${head}${nmSteps(st)}${note}<section class="panel"><p>${esc(why)}</p></section>${pastP}`;
@@ -8692,7 +8722,7 @@ function nmDetail(id) {
       <h3 class="nmh3">去年（${last ? last.year : '—'}年）から変わったところ</h3>${nmDiffHtml(last ? nmDiff(last.data, d.data) : null, last?.year)}
       ${d.return_reason && st !== 'confirmed' ? `<p class="hint">前の差し戻しの理由：${esc(d.return_reason)}</p>` : ''}
       <h3 class="nmh3">記録</h3><ul class="nmhist">${hist.map(h => `<li><span class="num">${fmtDay(h.at)}</span> ${esc(P(h.actor_id).name)}：${esc(h.action)}${h.comment ? `「${esc(h.comment)}」` : ''}</li>`).join('')}</ul>
-    </div><div><h3 class="nmh3">中身</h3>${nmSummary(d.data, d.year)}</div></div>
+    </div><div><h3 class="nmh3">中身</h3><div data-nmprint="${d.id}"><button class="btn sm" type="button" data-a="hNmPrint">${icon('print')}用紙の形で見る・印刷（A4横 ${nmKinds(d.data).length}枚）</button></div>${nmSummary(d.data, d.year)}</div></div>
     ${st === 'sub' || st === 'recv' ? `<div class="actbar inpanel">
       ${NM.retFor === id ? `<input id="nmRet" class="grow" placeholder="差し戻しの理由（本人に届きます）"><button class="btn" type="button" data-a="hNmRetCancel">やめる</button><button class="btn danger" type="button" data-a="hNmRetGo" data-id="${id}">${icon('back')}差し戻す</button>`
       : `<button class="btn text danger" type="button" data-a="hNmRet" data-id="${id}">${icon('back')}差し戻す</button><span class="sp"></span>
@@ -8708,7 +8738,11 @@ function nmCsv(list, y) {
     '配偶者', '配偶者の氏名', '配偶者のふりがな', '配偶者の生年月日', '配偶者の所得の見積額', '配偶者の同居・別居', '扶養する親族の人数',
     '生命保険 一般・新（合計）', '生命保険 一般・旧（合計）', '生命保険 介護医療（合計）', '生命保険 個人年金・新（合計）', '生命保険 個人年金・旧（合計）', '生命保険の件数',
     '地震保険料', '旧長期損害保険料', '自分で払った社会保険料（合計）', '小規模企業共済', 'iDeCo', '心身障害者扶養共済', '住宅ローン控除', '前の勤め先の源泉徴収票', '前の勤め先', '担当への連絡',
-    '配偶者の区分', '特定扶養親族の人数', '老人扶養親族の人数', '16歳未満の人数', '特定親族の人数', '23歳未満の扶養親族（生命保険料の特例）'];
+    '配偶者の区分', '特定扶養親族の人数', '老人扶養親族の人数', '16歳未満の人数', '特定親族の人数', '23歳未満の扶養親族（生命保険料の特例）',
+    // 12/15 用紙の形にしたときに足した列（前の列の並びは変えない）
+    '本人のフリガナ', '本人の生年月日', '郵便番号', '本人の給与の収入の見積額', '本人の給与以外の所得', '本人の合計所得金額の見積額', '区分Ⅰ', '基礎控除の額',
+    '配偶者の給与の収入', '配偶者の給与以外の所得', '配偶者の障害者の区分', '配偶者の非居住者', '配偶者控除の額', '配偶者特別控除の額', '特定親族特別控除の額（合計）',
+    '生命保険料控除額', '地震保険料控除額', '社会保険料控除額', '小規模企業共済等掛金控除額', '企業型の確定拠出年金'];
   for (let i = 1; i <= maxDep; i++) head.push(...['氏名', 'ふりがな', '続柄', '生年月日', '所得の見積額', '同居・別居', '障害', '区分'].map(h => `親族${i} ${h}`));
   const lines = list.map(d => { const x = d.data, s = x.spouse || {}, L = x.life || [], st = P(d.staff_id);
     const row = [d.year, st.staff_no || '', st.name, st.dept, NMST[nmState(d)][1], d.submitted_at ? ymdOf(Date.parse(d.submitted_at)) : '', d.received_on || '', d.confirmed_at ? ymdOf(Date.parse(d.confirmed_at)) : '',
@@ -8718,7 +8752,12 @@ function nmCsv(list, y) {
       sum(L, 'premium', r => r.kind === 'pension' && r.sys !== 'old'), sum(L, 'premium', r => r.kind === 'pension' && r.sys === 'old'), L.length,
       x.quake?.premium ?? '', x.quake?.old ?? '', sum(x.social || [], 'amount'), x.small?.sb ?? '', x.small?.ideco ?? '', x.small?.dis ?? '',
       x.housing ? 'あり' : '', x.prev_job ? 'あり' : '', x.prev_employer, (x.note || '').replace(/\r?\n/g, ' '),
-      nmSpouseKind(s, d.year)?.[1] || '', ...['tokutei_fuyo', 'rojin', 'u16', 'tokutei_shinzoku'].map(k => (x.deps || []).filter(p => nmDepKind(p, d.year)?.[2] === k).length), nmU23(x, d.year)?.name || ''];
+      nmSpouseKind(s, d.year)?.[1] || '', ...['tokutei_fuyo', 'rojin', 'u16', 'tokutei_shinzoku'].map(k => (x.deps || []).filter(p => nmDepKind(p, d.year)?.[2] === k).length), nmU23(x, d.year)?.name || '',
+      ...(t => { const sa = nmSpouseAmt(x, d.year), k1 = nmKubun1(t);
+        return [x.kana || '', x.birth || '', x.zip || '', x.inc?.rev ?? '', x.inc?.other ?? '', t ?? '', k1 === 'X' ? '1,000万円超' : k1 || '', t == null ? '' : nmKiso(t),
+          s.has ? s.rev ?? '' : '', s.has ? s.other ?? '' : '', s.has ? NM_DIS[s.dis] || 'なし' : '', s.has && s.nonres ? 'あり' : '', sa.koujo ?? '', sa.toku ?? '',
+          (x.deps || []).filter(p => nmDepKind(p, d.year)?.[2] === 'tokutei_shinzoku').reduce((a, p) => a + (nmTokuteiAmt(p.income) || 0), 0) || '',
+          (x.life || []).length ? nmLifeCalc(x, d.year).total : '', x.quake?.premium || x.quake?.old ? nmQuakeCalc(x).total : '', nmSocialTotal(x) || '', nmSmallTotal(x) || '', x.small?.dc ?? '']; })(nmSelfTotal(x))];
     (x.deps || []).forEach(p => row.push(p.name, p.kana, p.rel, p.birth, p.income, NM_LIV[p.living], NM_DIS[p.dis], nmDepKind(p, d.year)?.[1] || ''));
     while (row.length < head.length) row.push('');
     return row.map(safe).join(','); });
@@ -8741,7 +8780,8 @@ document.addEventListener('change', e => {
   if (t.classList?.contains('nmck')) { const id = +t.dataset.id; t.checked ? NM.sel.add(id) : NM.sel.delete(id); render(); return; }
   if (t.dataset?.nk && t.tagName === 'SELECT' && NM.draft) nmSet(NM.draft, t.dataset.nk, t.value);
   // 生年月日・所得を入れ終わったら、区分（特定親族・23歳未満など）を出し直す
-  if (t.dataset?.nk && NM.draft && /^(deps\.\d+\.(birth|income)|spouse\.income)$/.test(t.dataset.nk)) render();
+  if (t.dataset?.nk && NM.draft && !t.dataset.nre && /^(deps\.\d+\.(birth|income)|spouse\.(income|rev|other|birth)|inc\.(rev|other)|life\.\d+\.premium)$/.test(t.dataset.nk))
+    setTimeout(() => { const k = document.activeElement?.dataset?.nk; render(); if (k) document.querySelector(`[data-nk="${k}"]`)?.focus(); }, 0);   // 次に入れる欄に戻す
 });
 document.addEventListener('click', async e => {
   const ty = e.target.closest('[data-nmy]'); if (ty) { NM.year = +ty.dataset.nmy; NM.open = null; NM.sel.clear(); NM.started = false; render(); return; }
@@ -8752,7 +8792,7 @@ document.addEventListener('click', async e => {
   const p = nmPeriod();
   if (a === 'hNmBlank') { NM.started = true; NM.draft = nmBlank(); render(); return; }
   if (a === 'hNmCopy') { await rpc('nm_copy_last', { p_year: +d.y }, '去年の内容を写しました。保険料の金額を入れてください'); return; }
-  if (a === 'hNmAdd') { const blank = { deps: { living: 'together', dis: 'none' }, life: { kind: 'general', sys: 'new' }, social: { kind: 'national_pension' } }[d.k];
+  if (a === 'hNmAdd') { const blank = { deps: { living: 'together', dis: 'none' }, life: { kind: d.kind || 'general', sys: 'new' }, social: { kind: 'national_pension' } }[d.k];
     (NM.draft[d.k] = NM.draft[d.k] || []).push({ ...blank }); render(); return; }
   if (a === 'hNmDel') { NM.draft[d.k].splice(+d.i, 1); render(); return; }
   if (a === 'hNmSave') { await rpc('nm_save', { p_year: p.year, p_data: NM.draft }, '下書きを保存しました'); return; }
@@ -8824,6 +8864,355 @@ window.EXTRA_READ.push(() => { const t = nmTodo();
 window.EXTRA_DUE.push(() => { const t = nmTodo();
   return t && t.kind === 'input' && daysTo(t.p.deadline) <= 7 ? [{ ic: 'form', kind: '年末調整', title: `${t.p.year}年分の申告`, attr: 'data-a="goLink" data-link="nenmatsu:0"', left: daysTo(t.p.deadline), sub: `締め切り ${md(t.p.deadline)}・去年の内容を写して始められます` }] : []; });
 
+// ---------------------------------------------------------------- 年末調整：国税庁の今年の用紙の形（12/15 あがさん「年調はことしの用紙がネットにあるから」「それで作成して」）
+// 用紙は3つに分ける（国税庁の様式と同じ）：
+//   扶養控除等（異動）申告書（来年分。12月に来年の分を出す）／基礎控除申告書 兼 配偶者控除等申告書 兼 特定親族特別控除申告書 兼 所得金額調整控除申告書（今年分）／保険料控除申告書（今年分）
+// パソコンは用紙と同じA4横の形で書く・確かめる・印刷する。スマホは今までの入力の形（欄は同じ）。住宅借入金等特別控除申告書は紙のまま。
+// マイナンバーは持たない：個人番号の欄は空けて印刷し、本人が手で書く。用紙の中で計算する所（控除額・区分）は自動。年税額は計算しない（給与のソフト）。
+// 決まりの値は令和8年分の用紙と説明（国税庁 2026bun_04・2026bun_06・2027bun_01）から写した。毎年、その年の用紙で見直す。
+const NMS = { sheet: 'fuyo' };   // パソコンで開いている用紙
+const NM_SHEETS = [['fuyo', '扶養控除等（異動）申告書'], ['kiso', '基礎控除・配偶者控除等・特定親族特別控除・所得金額調整控除 申告書'], ['hoken', '保険料控除申告書']];
+// 和暦（用紙の書き方）
+const nmWaParts = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); if (!m) return null; const y = +m[1], md = +m[2] * 100 + +m[3];
+  const [g, s, b] = y > 2019 || (y === 2019 && md >= 501) ? ['令和', '令', 2018] : y > 1989 || (y === 1989 && md >= 108) ? ['平成', '平', 1988] : y > 1926 || (y === 1926 && md >= 1225) ? ['昭和', '昭', 1925] : ['大正', '大', 1911];
+  return { g, s, n: y - b, m: +m[2], d: +m[3] }; };
+const nmWa = ymd => { const w = nmWaParts(ymd); return w ? `${w.g}${w.n === 1 ? '元' : w.n}年${w.m}月${w.d}日` : ''; };
+const nmWaS = ymd => { const w = nmWaParts(ymd); return w ? `${w.s}${w.n}.${w.m}.${w.d}` : ''; };
+const nmReiwa = y => `令和${y - 2018 === 1 ? '元' : y - 2018}年`;
+// その年の12月31日の年で「〇歳以上」「〇歳未満」になる生まれの日（用紙の「（昭33.1.1以前生）」などの書き方）
+const nmBornBy = (y, age) => nmWaS(`${y - age + 1}-01-01`);        // age 歳以上 ＝ この日以前に生まれた
+const nmBornAfter = (y, age) => nmWaS(`${y - age + 1}-01-02`);     // age 歳未満 ＝ この日以後に生まれた
+// ---- 計算（1円未満の端数は切り上げ。用紙の計算式のとおり）
+const nmUp = v => Math.ceil(v - 1e-9);
+const nmF1 = x => x <= 20000 ? x : x <= 40000 ? nmUp(x / 2 + 10000) : x <= 80000 ? nmUp(x / 4 + 20000) : 40000;   // 計算式Ⅰ（新保険料等）
+const nmF2 = x => x <= 30000 ? x : x <= 60000 ? nmUp(x / 2 + 15000) : x <= 120000 ? nmUp(x / 4 + 30000) : 60000;  // 計算式Ⅱ（23歳未満の扶養親族がいるときの新保険料等）
+const nmF3 = x => x <= 25000 ? x : x <= 50000 ? nmUp(x / 2 + 12500) : x <= 100000 ? nmUp(x / 4 + 25000) : 50000; // 計算式Ⅲ（旧保険料等）
+// 給与所得の金額（令和8年分の用紙の【参考】給与所得金額の計算方法）
+function nmKyuyo(a) {
+  if (!isNum(a)) return null;
+  if (a < 741000) return 0;
+  if (a < 2191000) return a - 740000;
+  if (a < 2193000) return 1451000;
+  if (a < 2196000) return 1453000;
+  if (a < 2200000) return 1456000;
+  const q = Math.floor(a / 4 / 1000) * 1000;   // ÷4（千円未満切捨て）
+  if (a < 3600000) return q * 28 / 10 - 80000;
+  if (a < 6600000) return q * 32 / 10 - 440000;
+  if (a < 8500000) return Math.floor(a * 9 / 10) - 1100000;
+  return a - 1950000;
+}
+// 収入と給与以外の所得から、合計所得金額の見積額（どちらも空なら null）
+const nmTotal = (rev, other) => !isNum(rev) && !isNum(other) ? null : (nmKyuyo(rev) || 0) + (isNum(other) ? other : 0);
+const nmSelfTotal = d => nmTotal(d.inc?.rev, d.inc?.other);
+// 区分Ⅰ（本人の合計所得）：A 900万円以下・B 950万円以下・C 1,000万円以下（超えると配偶者控除等は受けられない）
+const nmKubun1 = t => t == null ? null : t <= 9000000 ? 'A' : t <= 9500000 ? 'B' : t <= 10000000 ? 'C' : 'X';
+// 基礎控除の額（令和8年分）
+const NM_KISO = [[4890000, 1040000], [6550000, 670000], [23500000, 620000], [24000000, 480000], [24500000, 320000], [25000000, 160000]];
+const nmKiso = t => t == null ? null : (NM_KISO.find(([max]) => t <= max) || [0, 0])[1];
+const nmKisoRow = t => t == null ? -1 : NM_KISO.findIndex(([max]) => t <= max);
+// 配偶者控除・配偶者特別控除の額（区分Ⅰ × 区分Ⅱ）。④は所得の幅ごと
+const NM_SP = { A: [480000, 380000, 380000], B: [320000, 260000, 260000], C: [160000, 130000, 130000] };
+const NM_SP4 = [[1000000, 360000, 240000, 120000], [1050000, 310000, 210000, 110000], [1100000, 260000, 180000, 90000], [1150000, 210000, 140000, 70000],
+  [1200000, 160000, 110000, 60000], [1250000, 110000, 80000, 40000], [1300000, 60000, 40000, 20000], [1330000, 30000, 20000, 10000]];
+// 配偶者の区分Ⅱ：①62万円以下で70歳以上 ②62万円以下で70歳未満 ③62万円超95万円以下 ④95万円超133万円以下
+function nmSpouse2(s, y) {
+  if (!s?.has || !isNum(s.income)) return null;
+  const a = nmAge(s.birth, y), inc = s.income;
+  if (inc <= 620000) return a != null && a >= 70 ? 1 : 2;
+  if (inc <= 950000) return 3;
+  if (inc <= 1330000) return 4;
+  return 0;   // 対象外
+}
+function nmSpouseAmt(d, y) {
+  const k1 = nmKubun1(nmSelfTotal(d)), k2 = nmSpouse2(d.spouse, y);
+  if (!k1 || k1 === 'X' || !k2) return { k1, k2, koujo: null, toku: null };
+  const col = { A: 1, B: 2, C: 3 }[k1];
+  if (k2 <= 2) return { k1, k2, koujo: NM_SP[k1][k2 - 1], toku: null };
+  if (k2 === 3) return { k1, k2, koujo: null, toku: NM_SP[k1][2] };
+  const row = NM_SP4.find(r => d.spouse.income <= r[0]);
+  return { k1, k2, koujo: null, toku: row ? row[col] : null };
+}
+// 特定親族特別控除の額（親族の合計所得の見積額ごと）
+const NM_TK = [[850000, 630000], [900000, 610000], [950000, 510000], [1000000, 410000], [1050000, 310000], [1100000, 210000], [1150000, 110000], [1200000, 60000], [1230000, 30000]];
+const nmTokuteiAmt = inc => !isNum(inc) || inc <= 620000 ? null : (NM_TK.find(([max]) => inc <= max) || [0, null])[1];
+// 生命保険料控除（用紙の A〜E・①〜⑧・㋑㋺㋩）
+function nmLifeCalc(d, y) {
+  const L = d.life || [], sum = f => L.filter(f).reduce((a, x) => a + (isNum(x.premium) ? x.premium : 0), 0);
+  const A = sum(x => x.kind === 'general' && x.sys !== 'old'), B = sum(x => x.kind === 'general' && x.sys === 'old'), C = sum(x => x.kind === 'care');
+  const D = sum(x => x.kind === 'pension' && x.sys !== 'old'), E = sum(x => x.kind === 'pension' && x.sys === 'old');
+  const u23 = !!nmU23(d, y);
+  const c1 = nmF1(A), c2 = u23 ? nmF2(A) : null, c3 = nmF3(B), c4 = Math.min(c1 + c3, 40000), c5 = u23 ? Math.min(c2 + c3, 60000) : null;
+  const i = u23 ? Math.max(c3, c5) : Math.max(c3, c4);
+  const ro = nmF1(C), c6 = nmF1(D), c7 = nmF3(E), c8 = Math.min(c6 + c7, 40000), ha = Math.max(c7, c8);
+  return { A, B, C, D, E, u23, c1, c2, c3, c4, c5, i, ro, c6, c7, c8, ha, total: Math.min(i + ro + ha, 120000) };
+}
+// 地震保険料控除：Ⓑ 地震保険料（最高5万円）＋ Ⓒ 旧長期損害保険料（1万円を超えると Ⓒ×1/2＋5,000円・最高1.5万円）、合わせて最高5万円
+function nmQuakeCalc(d) {
+  const q = d.quake || {}, b = isNum(q.premium) ? q.premium : 0, c = isNum(q.old) ? q.old : 0;
+  const cc = c > 10000 ? Math.min(nmUp(c / 2 + 5000), 15000) : c;
+  return { b, c, total: Math.min(Math.min(b, 50000) + cc, 50000) };
+}
+const nmSocialTotal = d => (d.social || []).reduce((a, x) => a + (isNum(x.amount) ? x.amount : 0), 0);
+const nmSmallTotal = d => ['sb', 'dc', 'ideco', 'dis'].reduce((a, k) => a + (isNum(d.small?.[k]) ? d.small[k] : 0), 0);
+// 所得金額調整控除が使えるか（給与の収入が850万円を超え、本人・同一生計配偶者・扶養親族が特別障害者、または23歳未満の扶養親族がいる）
+function nmAdjust(d, y) {
+  const rev = d.inc?.rev, deps = d.deps || [];
+  const s = d.spouse || {};
+  const why = { self: d.self_dis === 'special', spouse: !!s.has && s.dis === 'special' && isNum(s.income) && s.income <= nmRule(y).dep,
+    depDis: deps.find(x => x.dis === 'special' && isNum(x.income) && x.income <= nmRule(y).dep) || null,
+    u23: deps.find(x => { const a = nmAge(x.birth, y); return a != null && a < 23 && isNum(x.income) && x.income <= nmRule(y).dep; }) || null };
+  return { over: isNum(rev) && rev > 8500000, ...why, any: why.self || why.spouse || !!why.depDis || !!why.u23 };
+}
+// 同居老親等（70歳以上の父母・祖父母などで、いつも同居している）。続柄の字で見分ける（違うときは担当が直す）
+const nmRoshin = (x, y) => nmDepKind(x, y)?.[2] === 'rojin' && x.living !== 'apart' && /父|母|祖/.test(x.rel || '');
+
+// ---- 用紙の中の1つの欄：書く画面は入れる欄、見るだけ・印刷は文字
+const NMX = { d: null, edit: false };
+function nmV(k, o = {}) {
+  const v = nmGet(NMX.d, k);
+  if (!NMX.edit) {
+    const t = o.sel ? (o.sel[v] ?? '') : o.chk ? (v ? '✓' : '') : o.date ? (o.long ? nmWa(v) : nmWaS(v)) : o.num ? (isNum(v) ? v.toLocaleString('ja-JP') : '') : (v ?? '');
+    return `<span class="nmv${o.num ? ' n' : ''}">${esc(String(t))}</span>`;
+  }
+  const re = o.re ? ' data-nre="1"' : '', ph = o.ph ? ` placeholder="${esc(o.ph)}"` : '', lab = ` aria-label="${esc(o.al || '')}"`;
+  if (o.sel) return `<select class="nmc" data-nk="${k}"${re}${lab}>${Object.entries(o.sel).map(([a, b]) => `<option value="${a}" ${v === a ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
+  if (o.chk) return `<input type="checkbox" class="nmc" data-nk="${k}" data-re="1" ${v ? 'checked' : ''}${lab}>`;
+  if (o.date) return `<input type="date" class="nmc" data-nk="${k}"${re} value="${esc(v || '')}"${lab}>`;
+  if (o.num) return `<input class="nmc n" data-nk="${k}" data-num="1" inputmode="numeric"${re} value="${isNum(v) ? v : ''}"${ph}${lab}>`;
+  return `<input class="nmc" data-nk="${k}"${re} value="${esc(v ?? '')}"${ph}${lab}>`;
+}
+// 住所の欄：書くときは同居・別居を選ぶ。紙では同居なら「同上」、別居なら住所
+const nmLivSel = () => NMX.edit ? NM_LIV : { together: '同上', apart: '' };
+// 自動で出す欄（打つたびに描き直さず、ここだけ入れ替える）
+const nmCalc = (name, text) => `<span class="nmauto" data-calc="${name}">${esc(text ?? '')}</span>`;
+const nmYen = v => isNum(v) ? v.toLocaleString('ja-JP') : '';
+const nmBox12 = () => `<span class="mynum" title="個人番号は、印刷した紙に手で書いてください">${'<i></i>'.repeat(12)}</span>`;
+// 用紙の上の帯（題・年・支払者の欄。支払者の欄は勤め先が書くので空けておく）
+function nmHead(title, yr, sub) {
+  return `<div class="nlhead"><div class="nlyr">${nmReiwa(yr)}分</div><h3>${title}</h3><div class="nlsub">${sub || ''}</div></div>`;
+}
+function nmPayer(st) {
+  const s = st || {};
+  return `<table class="nlx nlpay"><colgroup><col style="width:9%"><col style="width:24%"><col style="width:9%"><col style="width:22%"><col style="width:9%"><col style="width:27%"></colgroup>
+  <tr><th>給与の支払者の名称</th><td class="blank">（勤め先が書きます）</td><th>あなたの氏名<br><small>（フリガナ）</small></th><td><b>${esc(s.name || '')}</b><br><small>${NMX.edit ? nmV('kana', { ph: 'フリガナ', al: 'あなたのフリガナ' }) : esc(nmGet(NMX.d, 'kana') || '')}</small></td><th>あなたの個人番号</th><td>${nmBox12()}</td></tr>
+  <tr><th>給与の支払者の法人番号・所在地</th><td class="blank"></td><th>あなたの生年月日</th><td>${nmV('birth', { date: true, long: true, al: 'あなたの生年月日' })}</td><th>あなたの住所</th><td>〒${nmV('zip', { ph: '000-0000', al: '郵便番号' })} ${nmV('address', { al: 'あなたの住所' })}</td></tr></table>`;
+}
+
+// ---- 用紙1：扶養控除等（異動）申告書（来年分）
+function nmSheetFuyo(st, y0) {
+  const d = NMX.d, y = y0 + 1, s = d.spouse || {}, deps = (d.deps || []).map((x, i) => ({ x, i }));
+  const tot = nmSelfTotal(d), spAge = nmAge(s.birth, y);
+  const srcSp = s.has && isNum(s.income) && s.income <= 950000 && (tot == null || tot <= 9000000);   // 源泉控除対象配偶者
+  const adult = deps.filter(({ x }) => { const a = nmAge(x.birth, y); return a == null || a >= 16; });
+  const child = deps.filter(({ x }) => { const a = nmAge(x.birth, y); return a != null && a < 16; });
+  const kindB = x => { const a = nmAge(x.birth, y), k = nmDepKind(x, y)?.[2];
+    return { rojin: k === 'rojin', roshin: nmRoshin(x, y), tokutei: k === 'tokutei_fuyo', shinzoku: k === 'tokutei_shinzoku', over: k === 'over', a }; };
+  const chk = on => `<span class="nlck">${on ? '☑' : '☐'}</span>`;
+  const rowB = ({ x, i }, n) => { const k = kindB(x);
+    return `<tr><td class="c">${n}</td><td class="nlkind">${chk(k.rojin)}老人（${chk(k.roshin)}同居老親等）<br>${chk(k.tokutei)}特定扶養親族<br>${chk(k.shinzoku)}特定親族</td>
+    <td>${nmV(`deps.${i}.kana`, { ph: 'フリガナ', al: `親族${i + 1} フリガナ` })}<br>${nmV(`deps.${i}.name`, { ph: '氏名', al: `親族${i + 1} 氏名` })}</td>
+    <td>${nmV(`deps.${i}.rel`, { ph: '例：子', al: `親族${i + 1} 続柄` })}</td><td>${nmBox12()}</td>
+    <td>${nmV(`deps.${i}.birth`, { date: true, re: 1, al: `親族${i + 1} 生年月日` })}</td>
+    <td class="r">${nmV(`deps.${i}.income`, { num: true, re: 1, ph: '0', al: `親族${i + 1} 所得の見積額` })}${k.over ? '<br><b class="nlwarn">所得が多く対象外</b>' : ''}</td>
+    <td>${nmV(`deps.${i}.nonres`, { chk: true, al: `親族${i + 1} 非居住者` })}</td>
+    <td>${nmV(`deps.${i}.living`, { sel: nmLivSel(), al: `親族${i + 1} 同居・別居` })}${x.living === 'apart' || !NMX.edit ? ` ${nmV(`deps.${i}.addr`, { ph: '別居なら住所', al: `親族${i + 1} 住所` })}` : ''}</td>
+    <td>${nmV(`deps.${i}.move`, { ph: '例：3/1 出生', al: `親族${i + 1} 異動月日及び事由` })}</td>
+    ${NMX.edit ? `<td class="nlop"><button class="btn sm text danger" type="button" data-a="hNmDel" data-k="deps" data-i="${i}" aria-label="親族${i + 1}を消す">${icon('x')}</button></td>` : ''}</tr>`; };
+  const pad = (rows, n, cols) => rows + Array.from({ length: Math.max(0, n) }, () => `<tr class="nlempty">${'<td>&nbsp;</td>'.repeat(cols)}</tr>`).join('');
+  const ed = NMX.edit ? 1 : 0;
+  // C：障害者・寡婦・ひとり親・勤労学生（人数は自動）
+  const depTog = (d.deps || []).filter(x => x.dis === 'special' && x.living !== 'apart' && nmDepKind(x, y)?.[2] !== 'over').length;
+  const spDis = s.has && isNum(s.income) && s.income <= nmRule(y).dep ? s.dis : null;
+  return `${nmHead('給与所得者の扶養控除等（異動）申告書', y, `この用紙は来年（${nmReiwa(y)}）の分です。所得の見積額は来年の見込みを書きます（今年と同じ見込みなら、同じ金額で大丈夫です）。`)}
+  ${nmPayer(st)}
+  <table class="nlx"><colgroup><col style="width:9%"><col style="width:22%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:9%"><col style="width:24%"></colgroup>
+    <tr><th>世帯主の氏名</th><td>${nmV('hh_name', { al: '世帯主の氏名' })}</td><th>あなたとの続柄</th><td>${nmV('hh_rel', { ph: '本人', al: '世帯主との続柄' })}</td><th>配偶者の有無</th><td class="c">${nmV('spouse.has', { chk: true, al: '配偶者がいる' })} ${s.has ? '有' : '無'}</td>
+    <td class="blank small">従たる給与についての扶養控除等申告書の提出：勤め先が書きます</td></tr></table>
+  <div class="nlsec"><div class="nlsl">A</div><div class="nlsb"><div class="nlst">源泉控除対象配偶者 <small>（あなたの所得が900万円以下で、配偶者の所得が95万円以下）</small></div>
+  <table class="nlx"><colgroup><col style="width:18%"><col style="width:13%"><col style="width:12%"><col style="width:11%"><col style="width:7%"><col style="width:24%"><col style="width:15%"></colgroup>
+    <tr><th>氏名（フリガナ）</th><th>個人番号</th><th>生年月日</th><th>${nmReiwa(y)}中の所得の見積額</th><th>非居住者</th><th>住所又は居所</th><th>異動月日及び事由</th></tr>
+    ${s.has ? `<tr><td>${nmV('spouse.kana', { ph: 'フリガナ', al: '配偶者 フリガナ' })}<br>${nmV('spouse.name', { ph: '氏名', al: '配偶者 氏名' })}</td><td>${nmBox12()}</td><td>${nmV('spouse.birth', { date: true, re: 1, al: '配偶者 生年月日' })}${spAge != null && spAge >= 70 ? '<br><small>老人（70歳以上）</small>' : ''}</td>
+      <td class="r">${nmCalc('fuyoSp', nmYen(s.income))}${!isNum(s.income) ? `<small>${NMX.edit ? '（2枚目の用紙で配偶者の年収を入れると出ます）' : ''}</small>` : !srcSp ? '<br><small class="nlwarn">95万円を超える・またはあなたの所得が900万円を超えるので、源泉控除対象配偶者ではありません</small>' : ''}</td><td>${nmV('spouse.nonres', { chk: true, al: '配偶者 非居住者' })}</td>
+      <td>${nmV('spouse.living', { sel: nmLivSel(), al: '配偶者 同居・別居' })}${s.living === 'apart' || !NMX.edit ? ` ${nmV('spouse.addr', { ph: '別居なら住所', al: '配偶者 住所' })}` : ''}</td><td>${nmV('spouse.move', { ph: '例：5/1 婚姻', al: '配偶者 異動' })}</td></tr>`
+      : '<tr class="nlempty"><td colspan="7">（配偶者がいないときは空けておきます。いるときは上の「配偶者の有無」に印を付けます）</td></tr>'}
+  </table></div></div>
+  <div class="nlsec"><div class="nlsl">B</div><div class="nlsb"><div class="nlst">控除対象扶養親族（16歳以上）・特定親族 <small>（${nmBornBy(y, 16)}以前生。老人は${nmBornBy(y, 70)}以前生、特定扶養・特定親族は${nmBornAfter(y, 23)}〜${nmBornBy(y, 19)}生）</small></div>
+  <table class="nlx"><colgroup><col style="width:3%"><col style="width:11%"><col style="width:15%"><col style="width:7%"><col style="width:12%"><col style="width:11%"><col style="width:10%"><col style="width:5%"><col style="width:${ed ? 14 : 15}%"><col style="width:${ed ? 9 : 11}%">${ed ? '<col style="width:3%">' : ''}</colgroup>
+    <tr><th></th><th>区分</th><th>氏名（フリガナ）</th><th>続柄</th><th>個人番号</th><th>生年月日</th><th>所得の見積額</th><th>非居住者</th><th>住所又は居所</th><th>異動月日及び事由</th>${ed ? '<th></th>' : ''}</tr>
+    ${pad(adult.map((r, n) => rowB(r, n + 1)).join(''), ed ? 0 : 4 - adult.length, 10)}
+  </table>${ed ? `<button class="btn sm" type="button" data-a="hNmAdd" data-k="deps">${icon('new')}親族を足す</button><span class="hint nlhint">16歳未満の子も、ここで足して生年月日を入れると、下の「住民税に関する事項」へ移ります。</span>` : ''}</div></div>
+  <div class="nlsec"><div class="nlsl">C</div><div class="nlsb"><div class="nlst">障害者、寡婦、ひとり親又は勤労学生</div>
+  <table class="nlx nlc"><tr><th rowspan="2">障害者</th><th>区分</th><th>本人</th><th>同一生計配偶者</th><th>扶養親族</th><th rowspan="2">寡婦・ひとり親</th><td rowspan="2">${nmV('self_widow', { sel: NM_WID, al: '寡婦・ひとり親' })}</td><th rowspan="2">勤労学生</th><td rowspan="2" class="c">${nmV('student', { chk: true, al: '勤労学生' })}</td></tr>
+    <tr><td class="small">一般／特別／同居特別</td><td>${nmV('self_dis', { sel: NM_DIS, al: 'あなたの障害者の区分' })}</td>
+      <td>${s.has ? nmV('spouse.dis', { sel: { none: 'なし', general: '一般の障害者', special: '特別障害者' }, al: '配偶者の障害者の区分' }) + (spDis === 'special' && s.living !== 'apart' ? '<br><small>同居特別障害者</small>' : '') : '—'}</td>
+      <td class="small">${nmCalc('fuyoDis', `一般 ${(d.deps || []).filter(x => x.dis === 'general').length}人・特別 ${(d.deps || []).filter(x => x.dis === 'special' && x.living === 'apart').length}人・同居特別 ${depTog}人`)}</td></tr>
+  </table>
+  ${ed && (d.deps || []).length ? `<div class="nldis">${(d.deps || []).map((x, i) => `<label>${esc(x.name || `親族${i + 1}`)}：${nmV(`deps.${i}.dis`, { sel: NM_DIS, al: `親族${i + 1} 障害` })}</label>`).join('')}</div>` : ''}</div></div>
+  <div class="nlsec"><div class="nlsl">D</div><div class="nlsb"><div class="nlst">他の所得者が控除を受ける扶養親族等 <small>（あるときだけ、印刷した紙に手で書きます）</small></div>
+  <table class="nlx"><tr><th>氏名</th><th>あなたとの続柄</th><th>生年月日</th><th>住所又は居所</th><th>控除を受ける他の所得者の氏名・続柄・住所</th><th>異動月日及び事由</th></tr><tr class="nlempty">${'<td>&nbsp;</td>'.repeat(6)}</tr></table></div></div>
+  <div class="nlsec"><div class="nlsl nlsl2">住民税</div><div class="nlsb"><div class="nlst">住民税に関する事項：16歳未満の扶養親族 <small>（${nmBornAfter(y, 16)}以後生）</small></div>
+  <table class="nlx"><colgroup><col style="width:3%"><col style="width:18%"><col style="width:8%"><col style="width:13%"><col style="width:12%"><col style="width:22%"><col style="width:10%"><col style="width:${ed ? 11 : 14}%">${ed ? '<col style="width:3%">' : ''}</colgroup>
+    <tr><th></th><th>氏名（フリガナ）</th><th>続柄</th><th>個人番号</th><th>生年月日</th><th>住所又は居所</th><th>控除対象外国外扶養親族</th><th>所得の見積額</th>${ed ? '<th></th>' : ''}</tr>
+    ${pad(child.map(({ x, i }, n) => `<tr><td class="c">${n + 1}</td><td>${nmV(`deps.${i}.kana`, { ph: 'フリガナ', al: `親族${i + 1} フリガナ` })}<br>${nmV(`deps.${i}.name`, { ph: '氏名', al: `親族${i + 1} 氏名` })}</td>
+      <td>${nmV(`deps.${i}.rel`, { ph: '子', al: `親族${i + 1} 続柄` })}</td><td>${nmBox12()}</td><td>${nmV(`deps.${i}.birth`, { date: true, re: 1, al: `親族${i + 1} 生年月日` })}</td>
+      <td>${nmV(`deps.${i}.living`, { sel: nmLivSel(), al: `親族${i + 1} 同居・別居` })}${x.living === 'apart' || !NMX.edit ? ` ${nmV(`deps.${i}.addr`, { ph: '別居なら住所', al: `親族${i + 1} 住所` })}` : ''}</td>
+      <td class="c">${nmV(`deps.${i}.nonres`, { chk: true, al: `親族${i + 1} 国外` })}</td><td class="r">${nmV(`deps.${i}.income`, { num: true, re: 1, ph: '0', al: `親族${i + 1} 所得の見積額` })}</td>
+      ${ed ? `<td class="nlop"><button class="btn sm text danger" type="button" data-a="hNmDel" data-k="deps" data-i="${i}" aria-label="親族${i + 1}を消す">${icon('x')}</button></td>` : ''}</tr>`).join(''), ed ? 0 : 2 - child.length, 8)}
+  </table>
+  <div class="nlst nlst2">退職手当等を有する配偶者・扶養親族 <small>（あるときだけ、印刷した紙に手で書きます）</small></div>
+  <table class="nlx"><tr><th>氏名</th><th>あなたとの続柄</th><th>生年月日</th><th>住所又は居所</th><th>退職所得を除いた所得の見積額</th><th>障害者区分</th><th>寡婦・ひとり親</th></tr><tr class="nlempty">${'<td>&nbsp;</td>'.repeat(7)}</tr></table></div></div>`;
+}
+
+// ---- 用紙2：基礎控除・配偶者控除等・特定親族特別控除・所得金額調整控除（今年分）
+function nmSheetKiso(st, y) {
+  const d = NMX.d, s = d.spouse || {}, tot = nmSelfTotal(d), sp = nmSpouseAmt(d, y), k1 = nmKubun1(tot), kr = nmKisoRow(tot);
+  const tk = (d.deps || []).map((x, i) => ({ x, i })).filter(({ x }) => nmDepKind(x, y)?.[2] === 'tokutei_shinzoku');
+  const adj = nmAdjust(d, y);
+  const mark = on => on ? '<b class="nlon">○</b>' : '';
+  const kisoRows = [['489万円以下', '1,040,000円'], ['489万円超 655万円以下', '670,000円'], ['655万円超 2,350万円以下', '620,000円'], ['2,350万円超 2,400万円以下', '480,000円'], ['2,400万円超 2,450万円以下', '320,000円'], ['2,450万円超 2,500万円以下', '160,000円']];
+  const sp4 = ['95万円超100万円以下', '100万円超105万円以下', '105万円超110万円以下', '110万円超115万円以下', '115万円超120万円以下', '120万円超125万円以下', '125万円超130万円以下', '130万円超133万円以下'];
+  const sp4i = sp.k2 === 4 ? NM_SP4.findIndex(r => s.income <= r[0]) : -1;
+  const ed = NMX.edit ? 1 : 0;
+  return `${nmHead('給与所得者の基礎控除申告書 兼 配偶者控除等申告書 兼 特定親族特別控除申告書 兼 所得金額調整控除申告書', y, '控除の額と区分は、入れた金額から自動で出します（用紙の計算と同じ）。')}
+  ${nmPayer(st)}
+  <div class="nlcols"><div>
+  <div class="nlsec"><div class="nlsl nlsl2">基礎控除</div><div class="nlsb"><div class="nlst">あなたの本年中の合計所得金額の見積額の計算</div>
+  <table class="nlx"><tr><th>所得の種類</th><th>収入金額</th><th>所得金額</th></tr>
+    <tr><th>(1) 給与所得</th><td class="r">${nmV('inc.rev', { num: true, re: 1, ph: '年収', al: 'あなたの給与の収入金額' })}</td><td class="r">${nmCalc('selfKyuyo', nmYen(nmKyuyo(d.inc?.rev)))}</td></tr>
+    <tr><th>(2) 給与所得以外の所得の合計額</th><td class="blank"></td><td class="r">${nmV('inc.other', { num: true, re: 1, ph: 'ないときは空', al: 'あなたの給与所得以外の所得' })}</td></tr>
+    <tr><th>あなたの本年中の合計所得金額の見積額（(1)＋(2)）</th><td class="blank"></td><td class="r"><b>${nmCalc('selfTotal', nmYen(tot))}</b></td></tr></table>
+  <table class="nlx nlkiso"><colgroup><col style="width:56%"><col style="width:14%"><col style="width:30%"></colgroup><tr><th>判定（合計所得金額の見積額）</th><th>区分Ⅰ</th><th>基礎控除の額</th></tr>
+    ${kisoRows.map(([a, b], i) => `<tr class="${kr === i ? 'on' : ''}"><td>${mark(kr === i)}${a}</td><td></td><td class="r">${b}</td></tr>`).join('')}
+    <tr><th>基礎控除の額</th><td class="c"><b>${nmCalc('kubun1', k1 && k1 !== 'X' ? k1 : '')}</b></td><td class="r"><b>${nmCalc('kiso', tot == null ? '' : nmYen(nmKiso(tot)) + '円')}</b></td></tr></table>
+  <p class="nlnote">区分Ⅰ：900万円以下＝A・950万円以下＝B・1,000万円以下＝C（配偶者控除等の表で使います）。給与の収入は、今年1年の見込み（源泉徴収票の「支払金額」にあたる額）を入れます。</p></div></div>
+  <div class="nlsec"><div class="nlsl nlsl2">所得金額調整控除</div><div class="nlsb"><div class="nlst">給与の収入金額が850万円を超えるときだけ <small>（${adj.over ? '<b>あなたは対象になりえます</b>' : '850万円以下なら書かなくて大丈夫です'}）</small></div>
+  <table class="nlx"><tr><th>要件</th><td>${mark(adj.over && adj.self)}あなた自身が特別障害者 ${mark(adj.over && adj.spouse)}同一生計配偶者が特別障害者 ${mark(adj.over && !!adj.depDis)}扶養親族が特別障害者 ${mark(adj.over && !!adj.u23)}扶養親族が年齢23歳未満（${nmBornAfter(y, 23)}以後生）</td></tr>
+    <tr><th>扶養親族</th><td>${adj.over && (adj.u23 || adj.depDis) ? esc(`${(adj.u23 || adj.depDis).name || ''}（${(adj.u23 || adj.depDis).rel || ''}・${nmWa((adj.u23 || adj.depDis).birth)}生）`) : ''}</td></tr></table></div></div>
+  </div><div>
+  <div class="nlsec"><div class="nlsl nlsl2">配偶者控除等</div><div class="nlsb"><div class="nlst">配偶者の氏名など ${ed ? `<label class="nlinl">${nmV('spouse.has', { chk: true, al: '配偶者がいる' })}配偶者がいる</label>` : ''}</div>
+  ${s.has ? `<table class="nlx"><tr><th>氏名（フリガナ）</th><td>${nmV('spouse.kana', { ph: 'フリガナ', al: '配偶者 フリガナ' })} ${nmV('spouse.name', { ph: '氏名', al: '配偶者 氏名' })}</td><th>個人番号</th><td>${nmBox12()}</td></tr>
+    <tr><th>生年月日</th><td>${nmV('spouse.birth', { date: true, re: 1, long: true, al: '配偶者 生年月日' })}</td><th>非居住者</th><td>${nmV('spouse.nonres', { chk: true, al: '配偶者 非居住者' })}</td></tr>
+    <tr><th>住所又は居所</th><td colspan="3">${nmV('spouse.living', { sel: nmLivSel(), al: '配偶者 同居・別居' })} ${s.living === 'apart' || !NMX.edit ? nmV('spouse.addr', { ph: '別居なら住所', al: '配偶者 住所' }) : ''}</td></tr></table>
+  <div class="nlst">配偶者の本年中の合計所得金額の見積額の計算</div>
+  <table class="nlx"><tr><th>所得の種類</th><th>収入金額</th><th>所得金額</th></tr>
+    <tr><th>(1) 給与所得</th><td class="r">${nmV('spouse.rev', { num: true, re: 1, ph: '年収', al: '配偶者の給与の収入金額' })}</td><td class="r">${nmCalc('spKyuyo', nmYen(nmKyuyo(s.rev)))}</td></tr>
+    <tr><th>(2) 給与所得以外の所得の合計額</th><td class="blank"></td><td class="r">${nmV('spouse.other', { num: true, re: 1, ph: 'ないときは空', al: '配偶者の給与所得以外の所得' })}</td></tr>
+    <tr><th>配偶者の合計所得金額の見積額</th><td class="blank"></td><td class="r"><b>${nmCalc('spTotal', nmYen(s.income))}</b></td></tr></table>
+  <table class="nlx nlsp"><colgroup><col style="width:40%"><col style="width:12%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup><tr><th>判定</th><th>区分Ⅱ</th><th>区分Ⅰ A</th><th>B</th><th>C</th></tr>
+    ${[['62万円以下で年齢70歳以上（' + nmBornBy(y, 70) + '以前生）', 1], ['62万円以下で年齢70歳未満', 2], ['62万円超95万円以下', 3]].map(([t, k]) => `<tr class="${sp.k2 === k ? 'on' : ''}"><td>${mark(sp.k2 === k)}${t}</td><td class="c">${'①②③'[k - 1]}</td>${['A', 'B', 'C'].map(c => `<td class="r ${sp.k2 === k && sp.k1 === c ? 'hit' : ''}">${(NM_SP[c][k - 1] / 10000)}万円</td>`).join('')}</tr>`).join('')}
+    ${sp4.map((t, j) => `<tr class="${sp4i === j ? 'on' : ''}"><td>${mark(sp4i === j)}${j === 0 ? '④ ' : ''}${t}</td><td class="c">${j === 0 ? '④' : ''}</td>${[1, 2, 3].map(c => `<td class="r ${sp4i === j && 'ABC'[c - 1] === sp.k1 ? 'hit' : ''}">${NM_SP4[j][c] / 10000}万円</td>`).join('')}</tr>`).join('')}
+    <tr><th>配偶者控除の額</th><td colspan="4" class="r"><b>${nmCalc('spKoujo', sp.koujo != null ? nmYen(sp.koujo) + '円' : '')}</b></td></tr>
+    <tr><th>配偶者特別控除の額</th><td colspan="4" class="r"><b>${nmCalc('spToku', sp.toku != null ? nmYen(sp.toku) + '円' : '')}</b></td></tr></table>
+  ${sp.k2 === 0 ? '<p class="nlnote nlwarn">配偶者の所得が133万円を超えるので、配偶者控除・配偶者特別控除は受けられません。</p>' : k1 === 'X' ? '<p class="nlnote nlwarn">あなたの所得が1,000万円を超えるので、配偶者控除・配偶者特別控除は受けられません。</p>' : !k1 ? '<p class="nlnote">あなたの給与の収入を入れると、区分Ⅰと控除の額が出ます。</p>' : ''}`
+    : '<p class="nlnote">配偶者がいないときは書きません。</p>'}</div></div>
+  <div class="nlsec"><div class="nlsl nlsl2">特定親族特別控除</div><div class="nlsb"><div class="nlst">特定親族（${nmBornAfter(y, 23)}〜${nmBornBy(y, 19)}生で、所得が62万円超123万円以下）</div>
+  <table class="nlx"><tr><th></th><th>氏名</th><th>続柄</th><th>個人番号</th><th>生年月日</th><th>住所又は居所</th><th>非居住者</th><th>所得の見積額</th><th>控除額</th></tr>
+    ${tk.map(({ x, i }, n) => `<tr><td class="c">${n + 1}</td><td>${esc(x.name || '')}<br><small>${esc(x.kana || '')}</small></td><td>${esc(x.rel || '')}</td><td>${nmBox12()}</td><td>${esc(nmWaS(x.birth))}</td><td>${x.living === 'apart' ? esc(x.addr || '別居') : '同上'}</td><td class="c">${x.nonres ? '✓' : ''}</td><td class="r">${nmYen(x.income)}</td><td class="r"><b>${nmYen(nmTokuteiAmt(x.income))}</b></td></tr>`).join('')}
+    ${tk.length ? '' : `<tr class="nlempty"><td colspan="9">${ed ? '（扶養控除等申告書の B に入れた親族のうち、当てはまる人が自動でここに出ます）' : '&nbsp;'}</td></tr>`}</table>
+  <p class="nlnote">控除額：85万円以下 63万円・90万円以下 61万円・95万円以下 51万円・100万円以下 41万円・105万円以下 31万円・110万円以下 21万円・115万円以下 11万円・120万円以下 6万円・123万円以下 3万円</p></div></div>
+  </div></div>`;
+}
+
+// ---- 用紙3：保険料控除申告書（今年分）
+function nmSheetHoken(st, y) {
+  const d = NMX.d, c = nmLifeCalc(d, y), q = nmQuakeCalc(d), u = nmU23(d, y), ed = NMX.edit ? 1 : 0;
+  const lifeRows = kind => (d.life || []).map((x, i) => ({ x, i })).filter(({ x }) => x.kind === kind);
+  const lr = ({ x, i }) => `<tr><td>${nmV(`life.${i}.company`, { ph: '会社名', al: `保険${i + 1} 会社名` })}</td><td>${nmV(`life.${i}.type`, { ph: '例：終身', al: `保険${i + 1} 種類` })}</td><td>${nmV(`life.${i}.term`, { ph: '例：終身', al: `保険${i + 1} 期間` })}</td>
+    <td>${nmV(`life.${i}.holder`, { ph: '契約者', al: `保険${i + 1} 契約者` })}</td><td>${nmV(`life.${i}.payee`, { ph: '受取人・続柄', al: `保険${i + 1} 受取人` })}</td>
+    <td class="c">${x.kind === 'care' ? '新' : nmV(`life.${i}.sys`, { sel: { new: '新', old: '旧' }, re: 1, al: `保険${i + 1} 新旧` })}${x.kind === 'pension' ? `<br><small>支払開始日</small> ${nmV(`life.${i}.start`, { date: true, al: `保険${i + 1} 支払開始日` })}` : ''}</td>
+    <td class="r">${nmV(`life.${i}.premium`, { num: true, re: 1, al: `保険${i + 1} 支払った額` })}</td>
+    ${ed ? `<td class="nlop"><button class="btn sm text danger" type="button" data-a="hNmDel" data-k="life" data-i="${i}" aria-label="保険${i + 1}を消す">${icon('x')}</button></td>` : ''}</tr>`;
+  const lhead = `<tr><th>保険会社等の名称</th><th>保険等の種類</th><th>保険期間又は年金支払期間</th><th>契約者の氏名</th><th>受取人の氏名・続柄</th><th>新・旧の区分</th><th>本年中に支払った額</th>${ed ? '<th></th>' : ''}</tr>`;
+  const cols = `<colgroup><col style="width:18%"><col style="width:12%"><col style="width:12%"><col style="width:13%"><col style="width:15%"><col style="width:${ed ? 12 : 14}%"><col style="width:${ed ? 14 : 16}%">${ed ? '<col style="width:4%">' : ''}</colgroup>`;
+  const add = kind => ed ? `<button class="btn sm" type="button" data-a="hNmAdd" data-k="life" data-kind="${kind}">${icon('new')}足す</button>` : '';
+  const pad = (rows, n, k) => rows.length ? rows.map(lr).join('') : `<tr class="nlempty">${'<td>&nbsp;</td>'.repeat(7 + ed)}</tr>`;
+  const f = v => nmYen(v);
+  return `${nmHead('給与所得者の保険料控除申告書', y, '証明書（はがき）を見て入れます。控除の額は用紙の計算式どおりに自動で出します。証明書の原本は、印刷した用紙と一緒に出します。')}
+  ${nmPayer(st)}
+  <div class="nlcols nlcols2"><div>
+  <div class="nlsec"><div class="nlsl nlsl2">生命保険料控除</div><div class="nlsb">
+  <div class="nlst">一般の生命保険料 ${add('general')}</div><table class="nlx">${cols}${lhead}${pad(lifeRows('general'))}</table>
+  <table class="nlx nlcalc"><tr><th>A 新保険料等の合計</th><td class="r">${nmCalc('A', f(c.A))}</td><th>B 旧保険料等の合計</th><td class="r">${nmCalc('B', f(c.B))}</td><th>年齢23歳未満の扶養親族</th><td class="c">${nmCalc('u23', c.u23 ? '有' : '無')}</td></tr>
+    <tr><th>① A→計算式Ⅰ（最高4万円）</th><td class="r">${nmCalc('c1', f(c.c1))}</td><th>② A→計算式Ⅱ（最高6万円）</th><td class="r">${nmCalc('c2', c.u23 ? f(c.c2) : '')}</td><th>③ B→計算式Ⅲ（最高5万円）</th><td class="r">${nmCalc('c3', f(c.c3))}</td></tr>
+    <tr><th>④ ①＋③（最高4万円）</th><td class="r">${nmCalc('c4', f(c.c4))}</td><th>⑤ ②＋③（最高6万円）</th><td class="r">${nmCalc('c5', c.u23 ? f(c.c5) : '')}</td><th>㋑ ③と④の大きい方（23歳未満がいれば⑤）</th><td class="r"><b>${nmCalc('i', f(c.i))}</b></td></tr></table>
+  ${c.u23 || u ? `<table class="nlx"><tr><th>☆ 年齢23歳未満の扶養親族（${nmBornAfter(y, 23)}以後生）</th><td>${u ? esc(`${u.name || ''}（${u.kana || ''}）・${u.rel || ''}・${nmWa(u.birth)}生・${u.living === 'apart' ? (u.addr || '別居') : '同居'}・所得の見積額 ${nmYen(u.income) || 0}円`) : ''}</td><th>個人番号</th><td>${nmBox12()}</td></tr></table>` : ''}
+  <div class="nlst">介護医療保険料 ${add('care')}</div><table class="nlx">${cols}${lhead}${pad(lifeRows('care'))}</table>
+  <table class="nlx nlcalc"><tr><th>C 合計</th><td class="r">${nmCalc('C', f(c.C))}</td><th>㋺ C→計算式Ⅰ（最高4万円）</th><td class="r"><b>${nmCalc('ro', f(c.ro))}</b></td></tr></table>
+  <div class="nlst">個人年金保険料 ${add('pension')}</div><table class="nlx">${cols}${lhead}${pad(lifeRows('pension'))}</table>
+  <table class="nlx nlcalc"><tr><th>D 新の合計</th><td class="r">${nmCalc('D', f(c.D))}</td><th>E 旧の合計</th><td class="r">${nmCalc('E', f(c.E))}</td><th>⑥ D→Ⅰ</th><td class="r">${nmCalc('c6', f(c.c6))}</td></tr>
+    <tr><th>⑦ E→Ⅲ（最高5万円）</th><td class="r">${nmCalc('c7', f(c.c7))}</td><th>⑧ ⑥＋⑦（最高4万円）</th><td class="r">${nmCalc('c8', f(c.c8))}</td><th>㋩ ⑦と⑧の大きい方</th><td class="r"><b>${nmCalc('ha', f(c.ha))}</b></td></tr>
+    <tr class="nltot"><th colspan="4">生命保険料控除額 計（㋑＋㋺＋㋩）（最高12万円）</th><td colspan="2" class="r"><b>${nmCalc('lifeTotal', f(c.total))}円</b></td></tr></table>
+  </div></div>
+  </div><div>
+  <div class="nlsec"><div class="nlsl nlsl2">地震保険料控除</div><div class="nlsb">
+  <table class="nlx"><tr><th>保険会社等の名称</th><td>${nmV('quake.company', { al: '地震保険の会社名' })}</td><th>保険等の種類（目的）</th><td>${nmV('quake.type', { ph: '例：火災（家屋）', al: '地震保険の種類' })}</td></tr>
+    <tr><th>保険期間</th><td>${nmV('quake.term', { ph: '例：5年', al: '地震保険の期間' })}</td><th>契約者の氏名</th><td>${nmV('quake.holder', { al: '地震保険の契約者' })}</td></tr>
+    <tr><th>Ⓑ 地震保険料（本年中に支払った額）</th><td class="r">${nmV('quake.premium', { num: true, re: 1, al: '地震保険料' })}</td><th>Ⓒ 旧長期損害保険料</th><td class="r">${nmV('quake.old', { num: true, re: 1, al: '旧長期損害保険料' })}</td></tr>
+    <tr class="nltot"><th colspan="3">地震保険料控除額（Ⓑ 最高5万円 ＋ Ⓒ 1万円を超えると Ⓒ×1/2＋5,000円・最高1.5万円）（合わせて最高5万円）</th><td class="r"><b>${nmCalc('quake', f(q.total))}円</b></td></tr></table></div></div>
+  <div class="nlsec"><div class="nlsl nlsl2">社会保険料控除</div><div class="nlsb"><div class="nlst">自分で払った分だけ（給料から引かれた分は書きません） ${ed ? `<button class="btn sm" type="button" data-a="hNmAdd" data-k="social">${icon('new')}足す</button>` : ''}</div>
+  <table class="nlx"><tr><th>社会保険の種類</th><th>保険料支払先の名称</th><th>負担することになっている人（氏名・続柄）</th><th>本年中に支払った額</th>${ed ? '<th></th>' : ''}</tr>
+    ${(d.social || []).map((x, i) => `<tr><td>${nmV(`social.${i}.kind`, { sel: NM_SOC, al: `社会保険料${i + 1} 種類` })}</td><td>${nmV(`social.${i}.to`, { ph: '例：日本年金機構', al: `社会保険料${i + 1} 支払先` })}</td><td>${nmV(`social.${i}.payee`, { ph: '例：本人・子', al: `社会保険料${i + 1} だれの分か` })}</td><td class="r">${nmV(`social.${i}.amount`, { num: true, re: 1, al: `社会保険料${i + 1} 支払った額` })}</td>${ed ? `<td class="nlop"><button class="btn sm text danger" type="button" data-a="hNmDel" data-k="social" data-i="${i}" aria-label="社会保険料${i + 1}を消す">${icon('x')}</button></td>` : ''}</tr>`).join('') || `<tr class="nlempty">${'<td>&nbsp;</td>'.repeat(4 + ed)}</tr>`}
+    <tr class="nltot"><th colspan="3">合計（控除額）</th><td class="r"><b>${nmCalc('social', f(nmSocialTotal(d)))}円</b></td>${ed ? '<td></td>' : ''}</tr></table></div></div>
+  <div class="nlsec"><div class="nlsl nlsl2">小規模企業共済等掛金控除</div><div class="nlsb">
+  <table class="nlx"><tr><th>独立行政法人中小企業基盤整備機構の共済契約の掛金</th><td class="r">${nmV('small.sb', { num: true, re: 1, al: '小規模企業共済' })}</td></tr>
+    <tr><th>確定拠出年金法に規定する企業型年金加入者掛金</th><td class="r">${nmV('small.dc', { num: true, re: 1, al: '企業型の確定拠出年金' })}</td></tr>
+    <tr><th>確定拠出年金法に規定する個人型年金加入者掛金（iDeCo）</th><td class="r">${nmV('small.ideco', { num: true, re: 1, al: 'iDeCo' })}</td></tr>
+    <tr><th>心身障害者扶養共済制度に関する契約の掛金</th><td class="r">${nmV('small.dis', { num: true, re: 1, al: '心身障害者扶養共済' })}</td></tr>
+    <tr class="nltot"><th>合計（控除額）</th><td class="r"><b>${nmCalc('small', f(nmSmallTotal(d)))}円</b></td></tr></table>
+  <p class="nlnote">給料から引かれた掛金は書きません。</p></div></div>
+  </div></div>`;
+}
+const NM_SHEET_FN = { fuyo: nmSheetFuyo, kiso: nmSheetKiso, hoken: nmSheetHoken };
+// 1枚の用紙（edit：書く画面なら true）。st は申告する職員
+function nmSheet(kind, data, y, st, edit) {
+  const keep = { ...NMX }; NMX.d = data; NMX.edit = !!edit;
+  try { return `<div class="nmland nl-${kind}">${NM_SHEET_FN[kind](st, y)}</div>`; } finally { Object.assign(NMX, keep); }
+}
+// その人が出す用紙（保険料控除申告書は、保険・社会保険料・共済のどれかがあるときだけ）
+const nmNeedHoken = d => (d.life || []).length || (d.social || []).length || isNum(d.quake?.premium) && d.quake.premium > 0 || isNum(d.quake?.old) && d.quake.old > 0 || nmSmallTotal(d) > 0;
+const nmKinds = d => ['fuyo', 'kiso', ...(nmNeedHoken(d) ? ['hoken'] : [])];
+// 印刷（A4横で1枚ずつ。個人番号の欄は空けてある）
+const nmPrintDocs = (data, y, st) => nmKinds(data).map(k => `<div class="printdoc nmland-doc pmain">${nmSheet(k, data, y, st, false)}</div>`);
+function nmPrintAll(data, y, st) { printA4(nmPrintDocs(data, y, st)); }
+// パソコンの用紙の切り替え（3つ）と、紙の外の欄（住宅ローン・前の勤め先・担当への連絡）
+function nmSheetsHtml(data, y, st, edit) {
+  const kinds = edit ? NM_SHEETS.map(x => x[0]) : nmKinds(data);
+  if (!kinds.includes(NMS.sheet)) NMS.sheet = kinds[0];
+  const yr = k => k === 'fuyo' ? y + 1 : y;
+  return `<div class="nmtabs" role="tablist">${NM_SHEETS.filter(([k]) => kinds.includes(k)).map(([k, t]) => `<button type="button" role="tab" aria-selected="${NMS.sheet === k}" class="${NMS.sheet === k ? 'on' : ''}" data-a="hNmSheet" data-k="${k}"><small>${nmReiwa(yr(k))}分</small>${t}</button>`).join('')}
+    <span class="sp"></span><button class="btn sm" type="button" data-a="hNmPrint">${icon('print')}用紙を印刷（A4横 ${nmKinds(data).length}枚）</button></div>
+    <div class="nmA4 nmA4land"><section class="nmlandp">${nmSheet(NMS.sheet, data, y, st, edit)}</section></div>`;
+}
+// 自動の欄だけ入れ替える（打つたびに全部を描き直すと、入れている欄から外れるため）
+function nmRecalc() {
+  if (!NM.draft || !document.querySelector('.nmauto')) return;
+  const y = nmPeriod()?.year; if (!y) return;
+  const box = document.createElement('div'); box.innerHTML = nmSheet(NMS.sheet, NM.draft, y, P(S.me.id), false);
+  const want = new Map([...box.querySelectorAll('.nmauto')].map(e => [e.dataset.calc, e.textContent]));
+  document.querySelectorAll('.nmlandp .nmauto').forEach(e => { if (want.has(e.dataset.calc) && e.textContent !== want.get(e.dataset.calc)) e.textContent = want.get(e.dataset.calc); });
+}
+// 配偶者の収入を入れたら、所得の見積額を計算して入れる（配偶者控除の判定・扶養控除等申告書の A に使う）
+function nmSyncSpouse(D) { const s = D?.spouse; if (!s) return; if (isNum(s.rev) || isNum(s.other)) s.income = nmTotal(s.rev, s.other); }
+document.addEventListener('input', e => {
+  const k = e.target.dataset?.nk; if (!k || !NM.draft) return;
+  if (/^spouse\.(rev|other)$/.test(k)) nmSyncSpouse(NM.draft);
+  requestAnimationFrame(nmRecalc);
+});
+// 区分が変わる欄（生年月日・所得・新旧など）は、入れ終わったら描き直す。次に入れる欄に戻す
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.dataset?.nre || !NM.draft) return;
+  if (t.tagName === 'SELECT') nmSet(NM.draft, t.dataset.nk, t.value);
+  setTimeout(() => { const k = document.activeElement?.dataset?.nk; render(); if (k) document.querySelector(`[data-nk="${k}"]`)?.focus(); }, 0);
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-a=hNmSheet],[data-a=hNmPrint]'); if (!t) return;
+  if (t.dataset.a === 'hNmSheet') { NMS.sheet = t.dataset.k; render(); return; }
+  const v = t.closest('[data-nmprint]');
+  if (v) { const d = (S.nmD || []).find(x => x.id === +v.dataset.nmprint); if (d) nmPrintAll(d.data, d.year, P(d.staff_id)); return; }
+  if (NM.draft) nmPrintAll(NM.draft, nmPeriod().year, P(S.me.id));
+});
+// パソコンとスマホの境目をまたいだら描き直す（パソコンは用紙の形、スマホは今までの形）
+matchMedia('(min-width:761px)').addEventListener?.('change', () => { if (S.view === 'nenmatsu' || S.view === 'nmAdmin') render(); });
 start();
 
 // ---- 表の形の欄（明細・捨てる物）の操作（12/6）
