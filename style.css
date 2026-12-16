@@ -761,7 +761,6 @@ button.pchip:hover{background:var(--key-soft)}
 .punchbtn .ic{width:24px;height:24px}
 .punchbtn.out{background:var(--ok-mark);border-color:var(--ok-mark)}
 .punchbtn.out:hover{background:var(--green-900)}
-.pcnote{flex-basis:100%;font-size:13px;color:var(--fg2);border-top:1px solid var(--line);padding-top:12px}
 .punch.compact .pcclock{font-size:32px}
 .punch.compact .punchbtn{min-height:56px;font-size:18px}
 
@@ -1158,36 +1157,6 @@ button.pchip:hover{background:var(--key-soft)}
 .wgrid tbody th{text-align:left;font-weight:400;position:sticky;left:0;background:#fff;min-width:96px}
 .wgrid tr.sum td{color:var(--fg2)}
 .wgrid tr.sum td.many{background:var(--back-bg);color:var(--back);font-weight:700}
-/* 打刻用の端末 */
-body.kiosk{background:#0f1b3d}
-body.kiosk .strip,body.kiosk #bar,body.kiosk #navbar,body.kiosk #notes{display:none !important}
-body.kiosk .main{padding:0;max-width:none}
-.kioskv{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff;padding:24px;text-align:center}
-.kioskv .ktop{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:12px 20px;color:#c5d7fb}
-.kioskv .ktop .mark{width:32px;height:32px;border-radius:8px;background:#fff;color:var(--key);display:grid;place-items:center;font-weight:700}
-.kioskv .ktop .sp{flex:1}
-.kioskv .ktop .btn{background:transparent;color:#fff;border-color:#9db7f9}
-.kclock{font-size:min(22vw,140px);font-weight:700;line-height:1}
-.kdate{font-size:20px;color:#c5d7fb}
-.kmsg{min-height:96px;width:min(640px,100%);border-radius:16px;background:rgba(255,255,255,.08);padding:20px 24px;font-size:22px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-.kmsg small{font-size:15px;font-weight:400;opacity:.85}
-.kmsg.in{background:#e6f5ec;color:#115a36}
-.kmsg.out{background:#e8f1fe;color:#0017c1}
-.kmsg.ng{background:#fdeeee;color:#ce0000}
-.kact .btn.big{font-size:18px;padding:14px 28px}
-.kman{color:#c5d7fb;font-size:14px}
-.kman summary{cursor:pointer}
-.kman form{margin-top:8px;justify-content:center}
-.kman input{padding:8px 12px;border-radius:8px;border:1px solid #9db7f9;background:#fff;color:var(--fg);width:220px}
-.kfoot{font-size:13px;color:#9db7f9}
-/* カードで入る */
-.lcard{margin-top:24px;border:1px solid var(--line);border-radius:12px;background:#fff}
-.lcard summary{cursor:pointer;padding:12px 16px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--link)}
-.lcard summary .ic{width:20px;height:20px}
-.lcard form{padding:4px 16px 16px;gap:14px !important}
-.lkiosk{margin-top:12px;text-align:center}
-.pinrow{align-items:flex-end;margin-top:6px}
-.pinrow input{width:140px}
 /* 手続き */
 .hrsteps{list-style:none;display:flex;gap:8px;margin:0 0 20px;padding:0;flex-wrap:wrap}
 .hrsteps li{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--fg2);font-size:14px}
@@ -2338,9 +2307,6 @@ button.link{background:none;border:0;padding:0;color:var(--link);text-decoration
 .fixreql{margin:4px 0 6px;padding-left:1.2em;font-size:14px}
 .fixreqb .ax ul{margin:4px 0}
 
-/* カードで入れないパソコンでの一言（ログインの画面） */
-.lcard-no{margin-top:24px;display:flex;align-items:center;gap:8px;color:var(--muted,#667085);font-size:14px}
-.lcard-no .ic{width:18px;height:18px;flex:none}
 
 /* しばらく使われていないときの知らせ（自動ログアウトの1分前） */
 .idlewarn{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -2678,12 +2644,6 @@ input.masked { -webkit-text-security: disc; }
   @media print{.a4lines{display:none !important}}
   .a4mode.a4inline .form .f > .hint,.a4mode.a4inline .form .rowsf > .hint{display:block;margin:1px 0 2px;font-size:10.5px;line-height:1.4;color:#555}
 }
-/* 打刻用の端末：送っている・あとで自動で記録する（12/12） */
-.kmsg.busy{background:rgba(255,255,255,.14)}
-.kmsg.wait{background:#fff6e0;color:#7a4d00}
-.kpend{width:min(640px,100%);margin:0;border-radius:12px;background:#fff6e0;color:#7a4d00;padding:10px 16px;font-size:15px;display:flex;gap:8px;align-items:flex-start;justify-content:center;text-align:left}
-.kpend[hidden]{display:none}
-.kpend svg{width:18px;height:18px;flex:none;margin-top:2px}
 
 /* 本番の置き場所で「本番の印」が付いているとき（受付が html に honban を付ける）：お試し版の帯と「お試し版」の字を出さない */
 html.honban{--strip-h:0px}
@@ -2694,7 +2654,6 @@ html.honban .strip,html.honban .logo small{display:none !important}
    スマホは今の下のタブのまま。?menu=new で左の折りたたみのメニューに戻る（この端末だけ）。 */
 .topnav{display:none}
 @media print{.topnav{display:none !important}}
-body.kiosk .topnav{display:none !important}
 @media (min-width:761px){
   body.menu-top{--topnav-h:52px;--top-h:calc(var(--strip-h) + var(--bar-h) + var(--topnav-h))}
   body.menu-top .app{grid-template-columns:minmax(0,1fr)}
@@ -2797,14 +2756,7 @@ body.kiosk .topnav{display:none !important}
 .winload{display:flex;align-items:center;justify-content:center;gap:14px;padding:64px 24px;color:var(--muted,#555);font-size:1.05rem}
 .older{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 24px;margin-top:12px;border:1px dashed var(--line);border-radius:10px;background:var(--bg-soft,#f7f8fa)}
 .panel .older{margin:0;border:0;border-top:1px dashed var(--line);border-radius:0}
-/* 打刻用の端末：かざしたあとの名前と時刻を、離れていても読めるくらい大きく（12/12 あがさん） */
-.kmsg.in,.kmsg.out{width:min(960px,100%);padding:24px 32px;gap:6px}
-.kmsg.in b,.kmsg.out b{font-size:clamp(40px,6.5vw,76px);line-height:1.15}
-.kmsg.in span,.kmsg.out span{font-size:clamp(56px,10vw,120px);line-height:1.05;font-weight:700;font-variant-numeric:tabular-nums}
-.kmsg.in small,.kmsg.out small{font-size:clamp(18px,2.4vw,26px)}
 /* 打刻の出勤・退勤の取り違えを防ぐ（12/13 改善案8）：前の日の退勤もれの注意と、すぐあとの「〇〇にする」 */
-.kmsg small.kmiss{font-weight:700;color:#7a4d00;background:#fff6e0;border-radius:10px;padding:6px 14px;margin-top:4px}
-.kmsg .btn.kflip{margin-top:10px;font-size:clamp(20px,2.6vw,28px);padding:14px 28px;min-height:60px;border-radius:12px;background:#fff;color:#1a1a1c;border:2px solid currentColor}
 .pcflip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fff6e0;color:#7a4d00;font-size:14px}
 .pcflip span{flex:1;min-width:12em}
 .pcs b.warn{color:#b3261e}
