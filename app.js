@@ -1089,12 +1089,33 @@ function navHtmlNew() {
 // 上に出すもの（見本）。ホーム・申請する・わたしの申請・承認待ち（承認する人だけ）。ほかは「その他」を開いて選ぶ。
 const TOP_VIEWS = ['home', 'new', 'list', 'wait'];
 const TOP_SINGLE = ['money', 'org', 'help', 'me'];   // 1つだけの画面は「そのほか」に集める
+// 12/16 あがさん決定（カード「この案で作る」）：「申請する」「わたしの申請」「承認待ち」も、押すと下に開く
+// 中に並べるのは左のメニューと同じ出し分け（hubDefs）の画面だけ。並べた画面は「その他」から外す。
+function topDrops() {
+  const hs = hubDefs(), vw = Object.fromEntries(hs.flatMap(h => h.views.map(x => [x[0], x])));
+  const types = S.types.filter(t => t.in_use && typeOn(t)), gOf = x => x.grp || 'その他';
+  const groups = [...new Set([...GRP_ORDER, ...types.map(gOf)])].filter(g => types.some(x => gOf(x) === g));
+  const mine = S.ringi.filter(isMine), cnt = k => k === 'all' ? mine.length : mine.filter(r => r.status === k).length;
+  const out = {};
+  if (vw.new) out.new = { views: ['new'], cols: [
+    ...groups.map(g => ({ h: g, ic: GRP_ICON[g] || 'doc', items: types.filter(x => gOf(x) === g).map(x => `<button type="button" data-a="ddType" data-id="${x.id}"><span class="nl">${esc(x.name)}</span></button>`) })),
+    { h: 'ほか', ic: 'more', items: [`<button type="button" data-nav="new"><span class="nl">種類の一覧から選ぶ（下書きの続き・よく使う）</span></button>`] }] };
+  if (vw.list) out.list = { views: ['list', 'archive'], cols: [
+    { h: 'わたしの申請', ic: 'doc', items: LF.filter(([k]) => !['no', 'wd'].includes(k) || cnt(k)).map(([k, l]) => `<button type="button" data-nav="list" data-lf="${k}" ${S.view === 'list' && !S.open && S.listFilter === k ? 'aria-current="page"' : ''}><span class="nl">${l}</span>${k === 'back' && cnt(k) ? `<span class="badge warn">${cnt(k)}</span>` : `<span class="dn num">${cnt(k)}</span>`}</button>`) },
+    ...(vw.archive ? [{ h: '控え', ic: 'print', items: [`<button type="button" data-nav="archive" ${S.view === 'archive' && !S.open ? 'aria-current="page"' : ''}><span class="nl">書類の保管（A4）</span></button>`] }] : [])] };
+  const wv = ['wait', 'done', 'sub'].filter(v => vw[v]);   // 受け箱・物品購入の一覧は承認する人でない人にもあるので「その他」のまま（人によって場所が変わらないように）
+  if (vw.wait) out.wait = { views: wv, cols: [{ h: OKW() + 'する', ic: 'inbox', items: wv.map(v => `<button type="button" data-nav="${v}" ${S.view === v && !S.open ? 'aria-current="page"' : ''}><span class="nl">${esc(vw[v][1])}</span>${MGR_VIEWS.has(v) && v !== 'wait' ? mgrTag(true) : ''}${vw[v][2] || ''}</button>`) }] };
+  return out;
+}
 function navHtmlTop() {
   const hs = hubDefs(), has = v => hs.some(h => h.views.some(x => x[0] === v));
+  const dd = topDrops(), ddViews = new Set(Object.values(dd).flatMap(x => x.views));
   const cur = v => S.view === v && !S.open ? 'aria-current="page"' : '';
   const w = waitingForMe().length, back = S.ringi.filter(r => isMine(r) && r.status === 'back').length;
-  const it = (v, label, ic, badge = '', cls = '') => has(v) ? `<button type="button" class="tn ${cls}" data-nav="${v}" ${cur(v)}>${icon(ic)}<span class="nl">${label}</span>${badge}</button>` : '';
-  const inTop = new Set(TOP_VIEWS);
+  const it = (v, label, ic, badge = '', cls = '') => !has(v) ? '' : dd[v]
+    ? `<button type="button" class="tn tdd ${cls}" data-a="ddT" data-k="${v}" aria-expanded="${S.dd === v}" ${!S.open && dd[v].views.includes(S.view) ? 'aria-current="page"' : ''}>${icon(ic)}<span class="nl">${label}</span>${badge}<span class="tchev">${icon('chevr')}</span></button>`
+    : `<button type="button" class="tn ${cls}" data-nav="${v}" ${cur(v)}>${icon(ic)}<span class="nl">${label}</span>${badge}</button>`;
+  const inTop = new Set([...TOP_VIEWS, ...ddViews]);
   const rest = hs.map(h => ({ ...h, views: h.views.filter(v => !inTop.has(v[0])) })).filter(h => h.views.length);
   const groups = rest.filter(h => !TOP_SINGLE.includes(h.k)), singles = rest.filter(h => TOP_SINGLE.includes(h.k));
   const moreCur = !S.open && !inTop.has(S.view);
@@ -1110,13 +1131,15 @@ function navHtmlTop() {
     ${it('wait', OKW() + '待ち', 'inbox', w ? `<span class="badge" title="${OKW()}待ち">${w}</span>` : '')}
     ${rest.length ? `<button type="button" class="tn tmore" data-a="more" aria-expanded="${S.moreOpen}" ${moreCur ? 'aria-current="page"' : ''}>${icon('more')}<span class="nl">その他${curLabel ? `<small>：${esc(curLabel)}</small>` : ''}</span>${dues.length ? `<span class="badge warn" title="締め切りのあるもの">${dues.length}</span>` : ''}<span class="tchev">${icon('chevr')}</span></button>` : ''}
   </div>
+  ${S.dd && dd[S.dd] ? `<div class="tpanel tddp open" data-for="${S.dd}"><div class="tpgrid">${dd[S.dd].cols.map(c => `<div class="tpg"><div class="tpgh">${icon(c.ic)}<b>${esc(c.h)}</b></div>${c.items.join('')}</div>`).join('')}</div></div>` : ''}
   <div class="tpanel ${S.moreOpen ? 'open' : ''}" ${S.moreOpen ? '' : 'hidden'}><div class="tpgrid">${groups.map(grp).join('')}${one}</div></div>`;
 }
 function hubTabs() {
   if (!MENU_NEW || S.open) return '';
   const h = hubOf(S.view); if (!h) return '';
   // 上のメニューの見本では、上に出ていない画面のときだけ、同じまとまりのほかの画面をタブで出す
-  const vs = MENU_TOP ? (TOP_VIEWS.includes(S.view) ? [] : h.views.filter(v => !TOP_VIEWS.includes(v[0]))) : h.views;
+  const ddv = MENU_TOP ? new Set(Object.values(topDrops()).flatMap(x => x.views)) : new Set();
+  const vs = MENU_TOP ? (TOP_VIEWS.includes(S.view) || ddv.has(S.view) ? [] : h.views.filter(v => !TOP_VIEWS.includes(v[0]) && !ddv.has(v[0]))) : h.views;
   if (vs.length < 2) return '';
   return `<nav class="hubtabs" aria-label="${esc(h.label)}">${vs.map(([v, l]) => `<button type="button" data-nav="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${esc(l)}</button>`).join('')}</nav>`;
 }
@@ -1130,9 +1153,10 @@ function render() {
   $('#qc').innerHTML = quickCards(); $('#qc').hidden = false;   // 案D：ホームでは同じ数字のタイルがあるので、上の帯は出さない   // 上の帯の件数（どの画面でも見える）。ホームの「やること」は、その中身を順に並べたもの（12/1 あがさん「上のカードはわかりやすい」で戻した）
   $('#nav').innerHTML = MENU_NEW ? navHtmlNew() : navHtml();
   if (MENU_TOP) { $('#topnav').innerHTML = navHtmlTop(); $('#topnav').hidden = false; }
+  if (MENU_TOP && S.dd) { const b = $(`.tdd[data-k="${S.dd}"]`), p = $('.tddp'); if (b && p) p.style.left = Math.max(0, Math.min(b.offsetLeft, window.innerWidth - p.offsetWidth - 8)) + 'px'; }   // 押した所の真下に開く
   document.body.classList.toggle('menu-new', MENU_NEW);
   document.body.classList.toggle('menu-top', MENU_TOP);
-  document.body.classList.toggle('more-open', S.moreOpen);
+  document.body.classList.toggle('more-open', S.moreOpen || (MENU_TOP && !!S.dd));
   renderNotes();
   requestAnimationFrame(fitA4);
   if (S.view === 'otbulk') requestAnimationFrame(a4Layout);   // 12/13 時間外をまとめて出すも紙の形（パソコンだけ）
@@ -4061,7 +4085,7 @@ document.addEventListener('click', e => {
   if (t.dataset.a === 'pvGo' && go) go();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#pvov') && !$('#pvov').hidden) { pvClose(); PV_GO = null; } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.moreOpen) { S.moreOpen = false; render(); $('.tmore')?.focus(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.moreOpen) { S.moreOpen = false; render(); $('.tmore')?.focus(); } if (e.key === 'Escape' && S.dd) { const k = S.dd; S.dd = null; render(); $(`.tdd[data-k="${k}"]`)?.focus(); } });
 function doPrint(kind) {
   const el = $(kind === 'fax' ? '.printdoc.fax' : kind === 'sum' ? '.printdoc.psum' : '.printdoc.pmain');
   if (!el) return;
@@ -5543,7 +5567,7 @@ function openNew(t) {
   autoReset(); S.draftId = null; S.prefill = null; S.view = 'new'; S.open = null; S.edit = null; S.step = 2; S.newType = t.id; S.pick = []; S.titleTouched = false; S.notesOpen = false;
   render(); window.scrollTo({ top: 0 });
 }
-function go(v) { if (v !== S.view) WIN.older = null; if (v === 'new') S.draftId = null; S.prefill = null; S.teamWho = null; S.docOpen = null; S.docEdit = null; S.docVer = null; S.bulNew = false; S.bookSel = null; S.receipt = null; if (v === 'audit') { S.auList = null; S.auReview = null; } if (v === 'stuck') S.stuck = null; if (v !== 'new' || S.view !== 'new') S.pick = []; if (v === 'new') S.step = 1; S.view = v; S.open = null; S.edit = null; S.notesOpen = false; S.titleTouched = false; S.moreOpen = false; render(); window.scrollTo({ top: 0 }); }
+function go(v) { if (v !== S.view) WIN.older = null; if (v === 'new') S.draftId = null; S.prefill = null; S.teamWho = null; S.docOpen = null; S.docEdit = null; S.docVer = null; S.bulNew = false; S.bookSel = null; S.receipt = null; if (v === 'audit') { S.auList = null; S.auReview = null; } if (v === 'stuck') S.stuck = null; if (v !== 'new' || S.view !== 'new') S.pick = []; if (v === 'new') S.step = 1; S.view = v; S.open = null; S.edit = null; S.notesOpen = false; S.titleTouched = false; S.moreOpen = false; S.dd = null; render(); window.scrollTo({ top: 0 }); }
 const NO_SEE = 'この申請は、見られる人に入っていないため開けません（申請した人・上長・回る先の人などだけが見られます）';   // 12/5 見られる人をしぼった
 function openR(id) {
   id = +id;
@@ -5568,6 +5592,7 @@ function openSeen(id) {
 
 document.addEventListener('click', async e => {
   if (e.target.closest('td.c-ck')) return;   // まとめて承認のチェック（行を開かない）
+  if (S.dd && !e.target.closest('.tddp,[data-a=ddT]')) { S.dd = null; const p = $('.tddp'); if (p) p.remove(); document.querySelectorAll('.tdd').forEach(b => b.setAttribute('aria-expanded', 'false')); document.body.classList.toggle('more-open', S.moreOpen); }
   if (S.moreOpen && !e.target.closest('.nsub,.tpanel,[data-a=more]')) { S.moreOpen = false; document.body.classList.remove('more-open'); $('.nsub')?.classList.remove('open'); const tp = $('.tpanel'); if (tp) { tp.classList.remove('open'); tp.hidden = true; } $('.tmore')?.setAttribute('aria-expanded', 'false'); }
   if (S.orgPick && !e.target.closest('.pcard')) {
     const spot = e.target.closest('[data-drop]');
@@ -5737,7 +5762,9 @@ document.addEventListener('click', async e => {
     toast(errs.length ? `${okN}件を${vb}しました。${errs.length}件はできませんでした（${errs[0]}）` : `${okN}件をまとめて${vb}しました。${vb === '決裁' ? '申請した人' : '次の段の人・申請した人'}にお知らせが届きます`);
     return;
   }
-  if (a === 'more') { S.moreOpen = !S.moreOpen; render(); return; }
+  if (a === 'more') { S.moreOpen = !S.moreOpen; S.dd = null; render(); return; }
+  if (a === 'ddT') { S.dd = S.dd === d.k ? null : d.k; S.moreOpen = false; render(); return; }
+  if (a === 'ddType') { const t = S.types.find(x => x.id === +d.id); S.dd = null; S.moreOpen = false; if (t) openNew(t); else go('new'); return; }
   if (a === 'unpick') { S.pick.splice(+d.i, 1); renderPick(); return; }
   if (a === 'viewFile') { const f = S.files.find(x => x.id === +d.f); if (f) openFile(f); return; }
   if (a === 'closeNotes') { S.notesOpen = false; renderNotes(); return; }

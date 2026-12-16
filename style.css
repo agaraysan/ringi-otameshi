@@ -2997,3 +2997,17 @@ body.kiosk .topnav{display:none !important}
 .a4paper .a4foot .pda5notes{margin-top:2mm}
 .certnote[hidden]{display:none !important}
 .certnote{color:var(--back,#c4161c)}
+
+/* 12/16 見本：「申請する」「わたしの申請」「承認待ち」も押すと下に開く（押した所の真下に、その他と同じ色の板） */
+@media (min-width:761px){
+  .tddp{right:auto;width:max-content;min-width:300px;max-width:calc(100vw - 16px);border-radius:0 0 14px 14px}
+  .tddp .tpgrid{display:flex;flex-wrap:wrap;gap:12px;columns:auto;padding:14px 14px 14px;max-width:none}
+  .tddp .tpg{width:260px;margin-bottom:0}
+  .tpg .dn{font-size:13px;color:var(--fg3);min-width:22px;text-align:right}
+  .tpg button:hover .dn{color:#fff}
+  .tdd[aria-expanded=true]{background:var(--blue-50);color:var(--blue-1000)}
+  .tdd[aria-expanded=true] .ic,.tdd[aria-expanded=true] .tchev{color:var(--blue-1000)}
+  .tdd[aria-expanded=true]::after{display:none}
+  .tdd[aria-expanded=true] .tchev .ic{transform:rotate(-90deg)}
+  .tdd[aria-expanded=true] .badge:not(.warn){background:var(--blue-1000);color:#fff}
+}
