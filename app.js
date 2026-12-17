@@ -1183,12 +1183,17 @@ function hubTabs() {
   if (vs.length < 2) return '';
   return `<nav class="hubtabs" aria-label="${esc(h.label)}">${vs.map(([v, l]) => `<button type="button" data-nav="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${esc(l)}</button>`).join('')}</nav>`;
 }
+// 上の帯の「だれが入っているか」：部署の札＋名前（12/17）。札の色は部署ごとに決まる（同じ部署はいつも同じ色）
+function meBadge(me) {
+  let h = 0; for (const ch of String(me.dept || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `<span class="nmd" style="--av:${AV_COLORS[h % AV_COLORS.length]}">${esc(me.dept || '')}</span><b class="nmn">${esc(me.name)}</b>`;
+}
 let lastKey = '';
 function render() {
   if (!S.me) return;
   document.body.classList.remove('at-login', 'booting');
   $('#bar').hidden = false; $('#navbar').hidden = false;
-  $('#me').innerHTML = `${avatar(S.me.id)}<span class="nmt"><b>${esc(S.me.name)}</b><span>${esc(S.me.dept)}・${esc(titleOf(S.me))}</span></span>`;
+  $('#me').innerHTML = meBadge(S.me);   // 12/17 あがさん：頭文字の丸はなくし、部署を色つきの札に・名前を大きく。職種はここにだけ出さない
   renderBell(); punchChip();
   $('#qc').innerHTML = quickCards(); $('#qc').hidden = false;   // 案D：ホームでは同じ数字のタイルがあるので、上の帯は出さない   // 上の帯の件数（どの画面でも見える）。ホームの「やること」は、その中身を順に並べたもの（12/1 あがさん「上のカードはわかりやすい」で戻した）
   $('#nav').innerHTML = MENU_NEW ? navHtmlNew() : navHtml();
