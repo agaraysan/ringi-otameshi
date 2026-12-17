@@ -3027,3 +3027,47 @@ html.honban .strip,html.honban .logo small{display:none !important}
   .tdd[aria-expanded=true] .tchev .ic{transform:rotate(-90deg)}
   .tdd[aria-expanded=true] .badge:not(.warn){background:var(--blue-1000);color:#fff}
 }
+
+/* ---------- 画面の鍵・知らせ・件数（12/16） ---------- */
+.me .out.lk{margin-right:4px}
+body.locked .strip{display:none}
+.lockbox .lform{text-align:center}
+.lockbox .lockic{width:64px;height:64px;margin:0 auto 6px;border-radius:50%;background:var(--key-soft);color:var(--key);display:grid;place-items:center}
+.lockbox .lockic svg{width:32px;height:32px}
+.lockbox .sub{text-align:center}
+.lockbox .alert{text-align:left}
+.lockbox .lknote{display:flex;gap:6px;align-items:center;justify-content:center;margin:6px 0;padding:8px 10px;border-radius:8px;background:#fff6d6;color:#5c4300;font-weight:700}
+.lockbox .lknote[hidden]{display:none}
+.lockbox .lknote svg{width:18px;height:18px}
+.lockbox .lockalt{margin-top:18px;padding-top:14px;border-top:1px solid var(--line, #d8d8db)}
+.lockbox .lockalt .btn{justify-content:center}
+.lockbox .lkwhen{margin-top:14px}
+#ntPanel .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+ul.tight{margin:10px 0 0;padding-left:1.2em}
+ul.tight li{margin:2px 0}
+
+/* ---------- 院内メール：伝言メモ・ひとこと・くわしく探す（12/16 見本） ---------- */
+.mkind{display:inline-flex;align-items:center;gap:3px;margin-right:6px;padding:1px 7px;border-radius:999px;font-size:12px;font-weight:700;vertical-align:1px}
+.mkind svg{width:13px;height:13px}
+.mkind.memo{background:#fff2c2;color:#5c4300}
+.mkind.chat{background:#e3f4ea;color:#0b5c2f}
+.mcomp .mwhat{display:flex;flex-wrap:wrap;gap:6px}
+.chipbtn.on{background:var(--key);color:#fff;border-color:var(--key)}
+.mmemoin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:900px){.mmemoin{grid-template-columns:1fr}}
+.mmemo{margin:8px 0;border:1px solid #ecd58a;background:#fffbea;border-radius:10px;padding:10px 14px}
+.mmemoh{display:flex;gap:6px;align-items:center;color:#5c4300;margin-bottom:6px}
+.mmemoh svg{width:16px;height:16px}
+.mmemo dl{display:grid;grid-template-columns:7em 1fr;gap:4px 10px;margin:0}
+.mmemo dt{color:var(--fg-sub, #555);font-size:13px}
+.mmemo dd{margin:0}
+.mmsg.chat{border:0;background:none;padding:4px 0;display:flex;flex-direction:column;align-items:flex-start}
+.mmsg.chat.mine{align-items:flex-end}
+.mchath{display:flex;gap:8px;align-items:baseline;font-size:13px}
+.mbub{white-space:pre-wrap;max-width:min(560px,90%);padding:9px 13px;border-radius:14px 14px 14px 4px;background:#eef1f7;line-height:1.6}
+.mmsg.chat.mine .mbub{background:#dfe8ff;border-radius:14px 14px 4px 14px}
+.mphr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.mxs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:8px 12px 12px;border-bottom:1px solid var(--line, #d8d8db)}
+.mxs .f{margin:0}
+.mxs .f:first-child{grid-column:1 / -1}
+.mxs input,.mxs select{width:100%}

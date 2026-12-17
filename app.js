@@ -77,6 +77,8 @@ const ICON = {
   down: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',
   up: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 19h16"/>',
   mega: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  pc: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/><path d="M8 7h8M8 11h6"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 14h4"/>',
@@ -553,7 +555,7 @@ async function loadAll() {
     S.tripReady = 'travel_agents' in data; S.agents = data.travel_agents || [];
     // 院内メール（12/2）も、今回の貼り直しのあとから。届くのは自分が送った・受け取ったものだけ
     S.mailReady = 'mails' in data; S.mails = data.mails || []; S.mailTo = data.mail_to || []; S.mailFiles = data.mail_files || []; S.mailAdmin = data.mail_admin === true;
-    S.mailReact = data.mail_react || []; S.mailGroups = data.mail_groups || []; S.mailFlags = data.mail_flags || []; S.mailDrafts = data.mail_drafts || [];
+    S.mailReact = data.mail_react || []; S.mailGroups = data.mail_groups || []; S.mailFlags = data.mail_flags || []; S.mailDrafts = data.mail_drafts || []; S.mailPhrases = data.mail_phrases || [];
     // 年末調整（試し）も、今回（12/1）の貼り直しのあとから
     S.nmReady = 'nm_decl' in data; S.nmP = data.nm_periods || []; S.nmD = data.nm_decl || []; S.nmH = data.nm_hist || [];
     // 受付の日計表（12/3）も、今回の貼り直しのあとから。届くのは付ける・確かめる人だけ
@@ -596,7 +598,7 @@ async function loadAll() {
     S.win = null; WIN.asked = null; S.leaveSums = S.otSums = S.vbNewN = null;
     S.faqReady = false; S.faqs = []; S.otMine = [];
     S.nkReady = false; S.nkWins = []; S.nkItems = []; S.nkDays = []; S.nkLines = []; S.nkPays = []; S.nkRevs = []; S.nkPeople = [];
-    S.mailReady = false; S.mails = []; S.mailTo = []; S.mailFiles = []; S.mailAdmin = false; S.mailReact = []; S.mailGroups = []; S.mailFlags = []; S.mailDrafts = [];
+    S.mailReady = false; S.mails = []; S.mailTo = []; S.mailFiles = []; S.mailAdmin = false; S.mailReact = []; S.mailGroups = []; S.mailFlags = []; S.mailDrafts = []; S.mailPhrases = [];
     const bad = res.map((r, i) => r.error ? `${TABLES[i]}：${r.error.code || r.error.status || ''} ${r.error.message || ''}` : null).filter(Boolean);
     if (bad.length) throw new Error(bad.join(' ／ '));
     data = Object.fromEntries(TABLES.map((t, i) => [t, res[i].data || []]));
@@ -731,7 +733,8 @@ const PIN = { st: null, buf: '', first: null, msg: '', busy: false };
 function pinView() {
   const st = PIN.st, setting = !st.has;
   const title = setting ? (PIN.first ? 'もう一度、同じ番号を押してください' : '4けたの番号を決めてください') : '4けたの番号を押してください';
-  const sub = setting ? '承認する人と管理者は、ログインのたびに、パスワードのあとにこの番号を入れます。ほかの人に知られない番号にしてください（0000・1234・1212 などは使えません）。'
+  const sub = setting && st.why === 'lock' ? '画面に鍵がかかったとき（10分さわらなかったとき・自分で鍵をかけたとき）に、開けるのに使う番号です。ほかの人に知られない番号にしてください（0000・1234・1212 などは使えません）。決めるのは最初の1回だけです。'
+    : setting ? '承認する人と管理者は、ログインのたびに、パスワードのあとにこの番号を入れます。画面の鍵を開けるときにも使います。ほかの人に知られない番号にしてください（0000・1234・1212 などは使えません）。'
     : 'パスワードのあとに、自分で決めた4けたの番号を入れてください（このログインで1回だけ）。';
   $('#bar').hidden = true; $('#navbar').hidden = true; $('#topnav').hidden = true; $('#notes').hidden = true;
   document.body.classList.add('at-login'); document.body.classList.remove('booting');
@@ -818,11 +821,13 @@ async function signOutHere(after) {
   // ログアウトした記録（12/13 記録を大手並みに）：自分で・自動で（使っていない）・閉じたので、を残す。待つのは1.5秒まで
   try {
     if ((await sb.auth.getSession()).data.session)
-      await Promise.race([sb.rpc('log_logout', { p_why: after === 'idle' ? 'auto' : after === 'closed' ? 'closed' : 'logout' }), new Promise(ok => setTimeout(ok, 1500))]);
+      await Promise.race([sb.rpc('log_logout', { p_why: after === 'idle' ? 'auto' : after === 'closed' ? 'closed' : after === 'switch' ? 'switch' : 'logout' }), new Promise(ok => setTimeout(ok, 1500))]);
   } catch (_) {}
   try { await sb.auth.signOut({ scope: 'local' }); } catch (_) {}
   clearLocalAuth();
-  location.reload();
+  try { await Promise.race([ntClear(), new Promise(ok => setTimeout(ok, 800))]); } catch (_) {}   // タスクバーのマークと知らせを消す（次の人に前の人の数を見せない。12/16）
+  try { sessionStorage.removeItem('ringi_back'); } catch (_) {}
+  quietReload();
 }
 
 // ---------------------------------------------------------------- ログイン
@@ -863,6 +868,8 @@ async function doLogin(user, pw) {
     return;
   }
   markActive();
+  try { const u = (await sb.auth.getSession()).data.session?.user?.id; if (u) ntResetBase(u); } catch (_) {}   // 入った時点の数を土台にする（古い分を鳴らさない。12/16）
+  try { sessionStorage.removeItem('ringi_back'); } catch (_) {}
   sb.rpc('log_login', { p_how: 'password' }).then(() => {}, () => {});   // ログインの記録（12/7 監査の小9）
   await start();
 }
@@ -872,18 +879,32 @@ async function start() {
     try { if ((await sb.auth.getSession()).data.session && await wasClosed()) { await signOutHere('closed'); return; } } catch (_) {}
     aliveStart();
   }
-  // 画面を閉じて、あとで開き直したとき：最後に使ってから10分すぎていれば、前の人のログインを使わずに切る（12/5 点検の指摘）
-  try {
-    const last = +localStorage.getItem('ringi_act') || 0;
-    if (last && Date.now() - last >= idleLimit() && (await sb.auth.getSession()).data.session) { await signOutHere('idle'); return; }
-  } catch (_) {}
   const { data } = await sb.auth.getSession();
   const after = OUT.after; OUT.after = null;
   if (!data.session) {
     let saved = false; try { saved = sessionStorage.getItem('ringi_autosaved') === '1'; sessionStorage.removeItem('ringi_autosaved'); } catch (_) {}
-    loginView(after === 'idle' ? `${Math.round(IDLE_MS / 60000)}分のあいだ使われなかったので、自動でログアウトしました。もう一度ログインしてください。${saved ? '書きかけの申請は下書きに残しました（「申請する」の画面のいちばん上の「書きかけの下書き」から続きを書けます）。' : ''}`
-      : after === 'closed' ? 'ブラウザを閉じたので、ログアウトしています。もう一度ログインしてください。' : undefined); return;
+    const draftNote = saved ? '書きかけの申請は下書きに残しました（「申請する」の画面のいちばん上の「書きかけの下書き」から続きを書けます）。' : '';
+    loginView(after === 'idle' ? `${Math.round(IDLE_MS / 60000)}分のあいだ使われなかったので、自動でログアウトしました。もう一度ログインしてください。${draftNote}`
+      : after === 'closed' ? 'ブラウザを閉じたので、ログアウトしています。もう一度ログインしてください。'
+      : after === 'switch' ? '前の人はログアウトしました（書きかけの申請は、その人の下書きに残っています）。自分のIDとパスワードでログインしてください。'
+      : after === 'pinout' ? '画面の鍵の番号を5回まちがえたので、ログアウトしました。IDとパスワードでログインしてください。'
+      : after === 'ended' ? '長いあいだ使われなかった（またはログインから長くたった）ので、ログアウトしました。もう一度ログインしてください。' : undefined); return;
   }
+  // 画面の鍵（12/16）：鍵がかかっていれば鍵の画面、終わったログインならログアウト。データの側に聞く（鍵の画面では申請も名簿も読み込まない）
+  const ls = await lockState();
+  LOCK.on = !!ls?.on; if (ls?.lock_min) LOCK.min = ls.lock_min;
+  if (ls && ls.on && ls.state === 'ended') { await signOutHere('ended'); return; }
+  // 画面を閉じて、あとで開き直したとき：最後に使ってから鍵の時間（10分）すぎていれば、鍵をかける（鍵を使わないときは、前の人のログインを使わずに切る。12/5 点検の指摘）
+  try {
+    const last = +localStorage.getItem('ringi_act') || 0;
+    if (last && Date.now() - last >= idleLimit() && !(ls && ls.state === 'locked')) {
+      if (LOCK.on) { try { await sb.rpc('lock_now', { p_why: 'idle' }); } catch (_) {} const l2 = await lockState(); if (l2 && l2.state === 'locked') { lockView(l2); return; } }
+      await signOutHere('idle'); return;
+    }
+  } catch (_) {}
+  if (ls && ls.on && ls.state === 'locked') { lockView(ls); return; }
+  LOCK.st = null; document.body.classList.remove('locked');
+  NT.uid = data.session.user.id;
   // 承認する人・管理者は、4けたの番号を入れてから（12/7 監査の中5・6番）
   if (!(await pinGate())) return;
   // 3日以上止まっている申請の催促（1日1回まで。データの側で数える）。まだ貼り直していないときは何もしない。
@@ -895,8 +916,10 @@ async function start() {
   S.view = 'home'; S.open = null;
   // 新しい版で読み直す前に書きかけを残していたら、その続きの画面を開く（12/13 改善案11）
   let re = null; try { re = +sessionStorage.getItem('ringi_reopen_draft') || null; sessionStorage.removeItem('ringi_reopen_draft'); } catch (_) {}
-  if (re && S.drafts.some(x => x.id === re)) { openDraft(re); toast('新しい版になりました。書きかけの続きです'); return; }
-  render();
+  if (re && S.drafts.some(x => x.id === re)) { openDraft(re); toast('新しい版になりました。書きかけの続きです'); ntStart(); return; }
+  $('#lockNow').hidden = !LOCK.on;
+  if (!lockBackApply()) render();   // 鍵を開けたあとは、鍵の前にいた画面へ戻す
+  ntStart();
 }
 
 // ---------------------------------------------------------------- 回る順番（見込み）
@@ -5009,6 +5032,7 @@ VIEWS.mypw = function () {
     <label class="f"><span class="fl">今の番号</span><input id="mnOld" class="masked" inputmode="numeric" maxlength="4" autocomplete="off"></label>
     <label class="f"><span class="fl">新しい番号</span><input id="mnNew" class="masked" inputmode="numeric" maxlength="4" autocomplete="off"></label>
     <div class="row wide"><button class="btn" type="submit">${icon('key')}番号を変える</button></div></form></section>` : ''}
+  ${ntPanel()}
   ${myLoginsPanel()}`;
 };
 // 自分の最近のログイン（12/13 大手と同じ。本人だけが見られる）。覚えのないログインがあれば、パスワードを変えて管理者に知らせる
@@ -5028,7 +5052,8 @@ function myLoginsPanel() {
 // 4つの記録：変えた・保存した（監査の記録）／ログイン・ログアウト／見た（開いた）／断られた操作。
 // どれも、人・期間で しぼれる。書き出し（CSV、1万件まで）は、書き出したこと自体も記録に残る。
 const AUF = () => S.auF || (S.auF = { who: '', from: '', to: '', tbl: '', ev: '', kind: '' });
-const LOGEV = { login: '入れた', fail: '入れなかった', logout: 'ログアウト（自分で）', auto: 'ログアウト（使っていないので自動で）', closed: 'ログアウト（ブラウザを閉じた）', timeout: 'ログアウト（時間切れ）', forced: 'ログアウト（止めた・パスワードが変わった）' };
+const LOGEV = { login: '入れた', fail: '入れなかった', logout: 'ログアウト（自分で）', auto: 'ログアウト（使っていないので自動で）', closed: 'ログアウト（ブラウザを閉じた）', timeout: 'ログアウト（時間切れ）', forced: 'ログアウト（止めた・パスワードが変わった）',
+  lock: '画面に鍵をかけた', unlock: '画面の鍵を開けた', unlock_fail: '画面の鍵の番号がちがった', switch: 'ログアウト（画面の鍵で「別の人が使う」）', expired: 'ログアウト（長く使わなかった・ログインから長くたった）', pin_out: 'ログアウト（画面の鍵の番号を5回まちがえた）' };
 const VKIND = { ringi: '申請を開いた', file: '添付を開いた', page: '画面を開いた' };
 const RKIND = { rpc: '手続き', table: '表を読む', storage: '添付書類', session: 'ログインが切れていた', night: '夜の見張り', function: 'AIの窓口' };
 const PAGE_NAMES = { admin: '種類と回る順番', agents: '出張の旅行代理店', all: '全体の一覧', archive: '書類の保管', attclose: '勤怠の月の締め', buy: '購入', site: '病院の場所',
@@ -7255,7 +7280,14 @@ const mRoot = m => m.root_id || m.id;
 const mAt = m => m.send_at || m.at;
 const mWaiting = m => m.send_at && Date.parse(m.send_at) > Date.now();
 const mFlag = (r, k) => (S.mailFlags || []).some(x => x.root_id === r && x.staff_id === S.me.id && x[k]);
-const REACTS = [['了解', 'check'], ['ありがとう', 'star'], ['確認します', 'eye']];
+const REACTS = [['確認しました', 'check'], ['了解', 'check'], ['ありがとう', 'star'], ['確認します', 'eye']];
+// 12/16 伝言メモ・簡易連絡（見本。12/17 あがさん：呼び名は「簡易連絡」）。伝言の用件は選ぶだけ（よく使う文は本人が足せる）
+const MEMO_WHAT = ['電話がありました', '折り返し電話をお願いします', 'また電話するそうです', '来られました（来客）', '伝言があります'];
+const KIND_LBL = { memo: '伝言', chat: '簡易連絡' };
+const kindTag = k => KIND_LBL[k] ? `<span class="mkind ${k}">${icon(k === 'memo' ? 'chat' : 'mega')}${KIND_LBL[k]}</span>` : '';
+// 一覧・見出しに出す題名（簡易連絡は題名がないので、いちばん新しい文の1行目）
+const thTitle = th => th.list[0].kind === 'chat' ? (th.last.body || '').split('\n')[0].slice(0, 40) || '（ファイル）' : th.subject;
+const deptNames = ids => (ids || []).map(id => deptById(id)?.name || '').filter(Boolean);
 // たのまれたこと（自分あてで、まだ済んでいない「やること」）
 const mailTodoMine = () => (S.mails || []).filter(m => m.todo && (S.mailTo || []).some(t => t.mail_id === m.id && t.staff_id === S.me.id && !t.done_at));
 const mTo = id => (S.mailTo || []).filter(t => t.mail_id === id);
@@ -7277,13 +7309,24 @@ function mailFilesHtml(id, admin) {
   const fs = (admin ? ML.adm?.mail_files || [] : S.mailFiles || []).filter(f => f.mail_id === id);
   return fs.length ? `<ul class="mfiles">${fs.map(f => `<li><button type="button" class="fn link" data-a="mailFile" data-p="${esc(f.path)}" data-n="${esc(f.name)}">${icon(/^image/.test(f.mime) ? 'img' : 'file')}${esc(f.name)}</button><span class="fs num">${kb(f.size)}</span>${canPeek(f.name) ? `<button type="button" class="btn sm text" data-a="mailPeek" data-p="${esc(f.path)}" data-n="${esc(f.name)}">${icon('eye')}のぞく</button>` : ''}</li>`).join('')}</ul>` : '';
 }
+function memoCard(m) {
+  const x = m.memo || {};
+  return `<div class="mmemo"><div class="mmemoh">${icon('chat')}<b>伝言メモ</b></div><dl>
+    <dt>用件</dt><dd><b>${esc(x.what || '')}</b></dd>
+    ${x.who ? `<dt>だれから</dt><dd>${esc(x.who)}</dd>` : ''}${x.tel ? `<dt>電話番号</dt><dd class="num">${esc(x.tel)}</dd>` : ''}
+    ${x.at ? `<dt>受けた時刻</dt><dd class="num">${esc(x.at.replace('T', ' '))}</dd>` : ''}
+    <dt>受けた人</dt><dd>${esc(P(m.from_id).name)}</dd></dl></div>`;
+}
 function mailMsgHtml(m, to, admin) {
   const mine = m.from_id === S.me.id && !admin, rd = to.filter(t => t.read_at).length;
-  return `<article class="mmsg ${mine ? 'mine' : ''}" id="mm${m.id}"><div class="mmh"><span class="av sm">${esc(P(m.from_id).name.slice(0, 1))}</span><div class="mmw"><b>${esc(P(m.from_id).name)}<small class="mdept">${esc([P(m.from_id).dept, P(m.from_id).title].filter(Boolean).join('・'))}</small></b><span class="sub">あて：${esc(mNames(to.map(t => t.staff_id)))}</span></div><span class="sub num">${fmtAt(mAt(m))}</span></div>
+  if (m.kind === 'chat') return `<article class="mmsg chat ${mine ? 'mine' : ''}" id="mm${m.id}"><div class="mchath"><b>${esc(P(m.from_id).name)}</b>${deptNames(m.depts).length ? `<span class="sub">→ ${esc(deptNames(m.depts).map(x => x + 'あて').join('・'))}（${to.length}人）</span>` : ''}<span class="sub num">${fmtAt(mAt(m))}</span></div>
+    <div class="mbub">${esc(m.body)}</div>${mailFilesHtml(m.id, admin)}${mailReactHtml(m, to, admin)}
+    ${mine ? `<div class="mrd sub">${icon('eye')}${to.length === 1 ? (rd ? '読まれました' : 'まだ読まれていません') : `読んだ人 ${rd}／${to.length}人`}</div>` : ''}</article>`;
+  return `<article class="mmsg ${mine ? 'mine' : ''}" id="mm${m.id}"><div class="mmh"><span class="av sm">${esc(P(m.from_id).name.slice(0, 1))}</span><div class="mmw"><b>${esc(P(m.from_id).name)}<small class="mdept">${esc([P(m.from_id).dept, P(m.from_id).title].filter(Boolean).join('・'))}</small></b><span class="sub">あて：${esc(deptNames(m.depts).length ? deptNames(m.depts).map(x => x + 'あて').join('・') + `（${to.length}人）` : mNames(to.map(t => t.staff_id)))}</span></div><span class="sub num">${fmtAt(mAt(m))}</span></div>
     ${mWaiting(m) && !admin ? `<div class="mwait">${icon('clock')}<span>${fmtAt(m.send_at)}に送ります（それまで相手には見えません）</span><button type="button" class="btn sm text danger" data-a="mailUnsend" data-id="${m.id}">送るのをやめる</button></div>` : ''}
     ${m.ringi_id ? `<button type="button" class="mringi" data-open="${m.ringi_id}">${icon('doc')}申請：${esc(S.ringi.find(r => r.id === m.ringi_id)?.title || `No.${m.ringi_id}`)}${icon('chevr')}</button>` : ''}
     ${m.todo ? mailTodoHtml(m, to, admin) : ''}
-    <div class="mmb">${esc(m.body)}</div>${mailFilesHtml(m.id, admin)}
+    ${m.kind === 'memo' ? memoCard(m) : ''}${m.body ? `<div class="mmb">${esc(m.body)}</div>` : ''}${mailFilesHtml(m.id, admin)}
     ${mailReactHtml(m, to, admin)}
     ${mine ? `<div class="mrd sub" title="${esc(to.map(t => `${mWho(t.staff_id)}：${t.read_at ? fmtAt(t.read_at) + 'に読みました' : 'まだ'}`).join('\n'))}">${icon('eye')}${to.length === 1 ? (rd ? `${fmtAt(to[0].read_at)}に読まれました` : 'まだ読まれていません') : `読んだ人 ${rd}／${to.length}人`}</div>` : ''}</article>`;
 }
@@ -7305,43 +7348,68 @@ function mailCompose() {
   const n = ML.nw, ql = (n.q || '').trim();
   const hitS = ql ? S.staff.filter(s => s.id !== S.me.id && !n.to.includes(s.id) && (s.name.replace(/\s/g, '').includes(ql.replace(/\s/g, '')) || s.dept.includes(ql) || (s.title || '').includes(ql))).slice(0, 8) : [];
   const hitD = ql ? S.depts.filter(d => d.name.includes(ql) && !n.depts.includes(d.id) && S.staff.some(s => s.dept_id === d.id && s.id !== S.me.id)).slice(0, 4) : [];
-  return `<section class="panel mcomp"><div class="ph2"><h2>${icon('mail')}新しいメール</h2><button type="button" class="btn text sm" data-a="mailCancel">やめる</button></div>
+  const k = n.kind || 'mail';
+  return `<section class="panel mcomp ${k}"><div class="ph2"><h2>${icon(k === 'memo' ? 'chat' : k === 'chat' ? 'mega' : 'mail')}${k === 'memo' ? '伝言を書く' : k === 'chat' ? '簡易連絡を送る' : '新しいメール'}</h2><button type="button" class="btn text sm" data-a="mailCancel">やめる</button></div>
     <div class="f"><span class="fl">あて先</span><div class="mtos">${n.to.map(id => `<span class="chip">${esc(P(id).name)}<small>${esc(P(id).dept)}</small><button type="button" data-a="mailRmTo" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}${n.depts.map(id => `<span class="chip dept">${esc(deptById(id)?.name || '')}（部署の全員）<button type="button" data-a="mailRmDept" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}
       <input id="mTo" class="mtoin" placeholder="名前か部署を入れて選ぶ" value="${esc(n.q || '')}" autocomplete="off"></div>
-      ${hitS.length || hitD.length ? `<div class="mhits">${hitS.map(s => `<button type="button" class="mhit" data-a="mailAddTo" data-id="${s.id}"><b>${esc(s.name)}</b><span class="sub">${esc(s.dept)}・${esc(s.title)}</span></button>`).join('')}${hitD.map(d => `<button type="button" class="mhit" data-a="mailAddDept" data-id="${d.id}"><b>${esc(d.name)}</b><span class="sub">部署の全員に送る</span></button>`).join('')}</div>` : ''}</div>
+      ${hitS.length || hitD.length ? `<div class="mhits">${hitS.map(s => `<button type="button" class="mhit" data-a="mailAddTo" data-id="${s.id}"><b>${esc(s.name)}</b><span class="sub">${esc(s.dept)}・${esc(s.title)}</span></button>`).join('')}${hitD.map(d => `<button type="button" class="mhit" data-a="mailAddDept" data-id="${d.id}"><b>${esc(d.name)}</b><span class="sub">${k === 'mail' ? '部署の全員に送る' : 'この課あて（課の全員に届く）'}</span></button>`).join('')}</div>` : ''}</div>
       ${(S.mailGroups || []).length || n.to.length > 1 ? `<div class="mgrps"><span class="sub">よく送る相手：</span>${(S.mailGroups || []).map(g => `<span class="mgrp"><button type="button" class="chipbtn" data-a="mailUseGroup" data-id="${g.id}" title="${esc(g.members.map(mWho).join('・'))}">${icon('user')}${esc(g.name)}（${g.members.length}人）</button><button type="button" class="mgx" data-a="mailDelGroup" data-id="${g.id}" aria-label="消す">${icon('x')}</button></span>`).join('')}
         ${n.to.length > 1 ? (ML.grpName != null ? `<span class="mgsave"><input id="mGrpName" placeholder="名前（例：病棟会のメンバー）" value="${esc(ML.grpName)}" maxlength="40"><button type="button" class="btn sm primary" data-a="mailSaveGroup">残す</button><button type="button" class="btn sm text" data-a="mailGrpCancel">やめる</button></span>` : `<button type="button" class="btn sm text" data-a="mailGrpNew">${icon('new')}今のあて先を残す</button>`) : ''}</div>` : ''}
     ${n.ringi ? `<div class="mringi static">${icon('doc')}申請：${esc(S.ringi.find(r => r.id === n.ringi)?.title || '')}（メールにリンクが付きます）</div>` : ''}
-    <label class="f"><span class="fl">件名</span><input id="mSub" maxlength="200" value="${esc(n.subject)}"></label>
+    ${k === 'memo' ? memoFields(n) : ''}
+    ${k === 'mail' ? `<label class="f"><span class="fl">件名</span><input id="mSub" maxlength="200" value="${esc(n.subject)}"></label>` : ''}
     ${mailNoPtSmall()}
-    <label class="f"><span class="fl">本文</span><textarea id="mBody" rows="8">${esc(n.body)}</textarea></label>
+    <label class="f"><span class="fl">${k === 'memo' ? 'ひとこと（なくてもよい）' : k === 'chat' ? '連絡（何行でも書けます）' : '本文'}</span><textarea id="mBody" rows="${k === 'mail' ? 8 : 4}" ${k === 'chat' ? 'placeholder="例：○○さんが本日から1週間お休みです（12/16〜12/22）。理由：…"' : ''}>${esc(n.body)}</textarea></label>
+    ${k === 'mail' ? '' : phraseChips()}
     ${mailPickHtml(ML.pick, 'mFile')}
-    <div class="mtodoset"><label class="chk"><input type="checkbox" id="mTodo" ${n.todo ? 'checked' : ''}> やることにする（相手の「確認事項」に出て、済んだら「済み」を押してもらいます）</label>
+    ${k !== 'mail' ? `<div class="row"><button type="button" class="btn primary" data-a="mailSend">${icon('send')}送る</button></div></section>` : `<div class="mtodoset"><label class="chk"><input type="checkbox" id="mTodo" ${n.todo ? 'checked' : ''}> やることにする（相手の「確認事項」に出て、済んだら「済み」を押してもらいます）</label>
       ${n.todo ? `<label class="f inl"><span class="fl">期限</span><input type="date" id="mDue" value="${esc(n.due || '')}" min="${todayYmd()}"></label>` : ''}</div>
     <div class="mtodoset"><label class="chk"><input type="checkbox" id="mLater" ${n.sendAt != null ? 'checked' : ''}> 時間を決めて送る（その時間まで相手には見えません）</label>
       ${n.sendAt != null ? `<label class="f inl"><span class="fl">送る時間</span><input type="datetime-local" id="mSendAt" value="${esc(n.sendAt)}" step="300"></label>` : ''}</div>
     <div class="row"><button type="button" class="btn primary" data-a="mailSend">${icon(n.sendAt != null ? 'clock' : 'send')}${n.sendAt != null ? 'この時間に送る' : '送る'}</button><button type="button" class="btn" data-a="mailDraftSave">${icon('doc')}下書きに残す</button>${ML.draftId ? `<button type="button" class="btn text danger sm" data-a="mailDraftDel">下書きを消す</button>` : ''}</div>
-    ${ML.pick.length ? '<p class="sub">ファイルは下書きには残りません。送るときに付け直してください。</p>' : ''}</section>`;
+    ${ML.pick.length ? '<p class="sub">ファイルは下書きには残りません。送るときに付け直してください。</p>' : ''}</section>`}`;
+}
+// 伝言の欄：用件（選ぶ）・だれから・電話番号・受けた時刻
+function memoFields(n) {
+  const x = n.memo || (n.memo = { what: '', who: '', tel: '', at: nowLocal() });
+  return `<div class="f"><span class="fl">用件（選ぶ）</span><div class="mwhat">${MEMO_WHAT.map(w => `<button type="button" class="chipbtn ${x.what === w ? 'on' : ''}" data-a="mailMemoWhat" data-w="${esc(w)}" aria-pressed="${x.what === w}">${esc(w)}</button>`).join('')}</div></div>
+    <div class="mmemoin"><label class="f"><span class="fl">だれから</span><input id="mmWho" maxlength="60" placeholder="例：○○商事の田中様" value="${esc(x.who || '')}"></label>
+    <label class="f"><span class="fl">電話番号</span><input id="mmTel" maxlength="20" inputmode="tel" placeholder="例：099-123-4567" value="${esc(x.tel || '')}"></label>
+    <label class="f"><span class="fl">受けた時刻</span><input id="mmAt" type="datetime-local" value="${esc(x.at || '')}"></label></div>`;
+}
+const nowLocal = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 16); };
+// よく使う文（自分だけ）：押すと書く欄に入る。今の文を残せる
+function phraseChips() {
+  const ps = S.mailPhrases || [];
+  return `<div class="mphr"><span class="sub">よく使う文：</span>${ps.map(p => `<span class="mgrp"><button type="button" class="chipbtn" data-a="mailPhraseUse" data-id="${p.id}">${esc(p.text.length > 24 ? p.text.slice(0, 24) + '…' : p.text)}</button><button type="button" class="mgx" data-a="mailPhraseDel" data-id="${p.id}" aria-label="消す">${icon('x')}</button></span>`).join('')}
+    <button type="button" class="btn sm text" data-a="mailPhraseSave">${icon('new')}今の文を残す</button></div>`;
 }
 function mailThreadHtml(th, admin) {
   const parties = admin ? [] : mailParties(th);
-  return `<section class="panel mthread"><div class="ph2"><button type="button" class="btn text sm mback" data-a="${admin ? 'mailAdmBack' : 'mailBack'}">${icon('back')}一覧へ戻る</button><h2>${esc(th.subject)}</h2><span class="sub">${th.list.length}通</span>
+  return `<section class="panel mthread"><div class="ph2"><button type="button" class="btn text sm mback" data-a="${admin ? 'mailAdmBack' : 'mailBack'}">${icon('back')}一覧へ戻る</button>${kindTag(th.list[0].kind)}<h2>${esc(th.list[0].kind === 'chat' ? `${mNames(admin ? [] : mailParties(th))}とのやり取り` : th.subject)}</h2><span class="sub">${th.list.length}通</span>
       ${admin ? '' : `<button type="button" class="mflag star ${mFlag(th.root, 'star') ? 'on' : ''}" data-a="mailFlag" data-r="${th.root}" data-k="star" aria-pressed="${mFlag(th.root, 'star')}">${icon('star')}大事</button><button type="button" class="mflag later ${mFlag(th.root, 'later') ? 'on' : ''}" data-a="mailFlag" data-r="${th.root}" data-k="later" aria-pressed="${mFlag(th.root, 'later')}">${icon('clock')}${mFlag(th.root, 'later') ? 'あとで確認（済んだら外す）' : 'あとで確認'}</button>`}</div>
     <div class="peek" id="mailPeek" hidden></div>
     ${th.list.map(m => mailMsgHtml(m, admin ? (ML.adm.mail_to || []).filter(t => t.mail_id === m.id) : mTo(m.id), admin)).join('')}
-    ${admin ? '' : `<div class="mreply">${mailNoPtSmall()}<textarea id="mrBody" rows="3" placeholder="返信を書く">${esc(ML.rp.body)}</textarea>${mailPickHtml(ML.rpPick, 'mrFile')}
+    ${admin ? '' : th.list[0].kind === 'chat' ? `<div class="mreply">${mailNoPtSmall()}<textarea id="mrBody" rows="3" placeholder="連絡を書く（何行でも）">${esc(ML.rp.body)}</textarea>${phraseChips()}${mailPickHtml(ML.rpPick, 'mrFile')}
+      <div class="row"><button type="button" class="btn primary" data-a="mailReply" data-all="1">${icon('send')}送る${parties.length > 1 ? `（${parties.length}人）` : ''}</button></div></div>`
+    : `<div class="mreply">${mailNoPtSmall()}<textarea id="mrBody" rows="3" placeholder="返信を書く">${esc(ML.rp.body)}</textarea>${mailPickHtml(ML.rpPick, 'mrFile')}
       <div class="row"><button type="button" class="btn primary" data-a="mailReply" data-all="0">${icon('send')}返信</button>${parties.length > 1 ? `<button type="button" class="btn" data-a="mailReply" data-all="1">全員に返信（${parties.length}人）</button>` : ''}</div></div>`}</section>`;
 }
 function mailListHtml(ths, open, admin) {
   return ths.length ? `<ul class="mlist">${ths.map(th => { const un = !admin && th.list.some(mUnreadTo), who = th.last.from_id === (admin ? '' : S.me.id) ? `あて：${mNames(mTo(th.last.id).map(t => t.staff_id))}` : mWho(th.last.from_id);
     const fl = admin ? '' : `${mFlag(th.root, 'star') ? `<span class="mlstar" title="大事">${icon('star')}</span>` : ''}${mFlag(th.root, 'later') ? `<span class="mllater" title="あとで確認">${icon('clock')}</span>` : ''}${th.list.some(mWaiting) ? `<span class="mltodo">${icon('clock')}${fmtAt(th.list.find(mWaiting).send_at)}に送る</span>` : ''}`;
-    return `<li><button type="button" class="mli ${un ? 'un' : ''} ${open === th.root ? 'on' : ''}" data-a="${admin ? 'mailAdmOpen' : 'mailOpen'}" data-r="${th.root}">${un ? '<i class="dot"></i>' : ''}<span class="mlw"><span class="mlt"><b>${esc(who)}</b><span class="sub num">${fmtAt(th.at)}</span></span><span class="mls">${fl}${th.list.some(m => m.todo && mTo(m.id).some(t => t.staff_id === S.me.id && !t.done_at)) && !admin ? `<span class="mltodo">${icon('flag')}やること</span>` : ''}${esc(th.subject)}${th.list.length > 1 ? `<span class="mlc num">${th.list.length}</span>` : ''}</span><span class="mlb sub">${esc(th.last.body.replace(/\s+/g, ' ').slice(0, 60))}</span></span></button></li>`; }).join('')}</ul>` : emptyArt(ML.q ? '見つかりませんでした' : 'メールはまだありません');
+    return `<li><button type="button" class="mli ${un ? 'un' : ''} ${open === th.root ? 'on' : ''}" data-a="${admin ? 'mailAdmOpen' : 'mailOpen'}" data-r="${th.root}">${un ? '<i class="dot"></i>' : ''}<span class="mlw"><span class="mlt"><b>${esc(who)}</b><span class="sub num">${fmtAt(th.at)}</span></span><span class="mls">${fl}${th.list.some(m => m.todo && mTo(m.id).some(t => t.staff_id === S.me.id && !t.done_at)) && !admin ? `<span class="mltodo">${icon('flag')}やること</span>` : ''}${kindTag(th.list[0].kind)}${esc(thTitle(th))}${th.list.length > 1 ? `<span class="mlc num">${th.list.length}</span>` : ''}</span><span class="mlb sub">${esc((th.last.kind === 'memo' && !th.last.body ? [th.last.memo?.who, th.last.memo?.tel].filter(Boolean).join('　') : th.last.body).replace(/\s+/g, ' ').slice(0, 60))}</span></span></button></li>`; }).join('')}</ul>` : emptyArt(ML.q ? '見つかりませんでした' : 'メールはまだありません');
 }
 const mNorm = t => String(t || '').replace(/[\s\u3000]/g, '').toLowerCase();
+// 12/16 くわしく探す：種類（メール・伝言・簡易連絡）・だれから・だれへ・いつからいつまで
 function mailSearch(all, q, span) {
   const words = q.split(/[\s\u3000]+/).map(mNorm).filter(Boolean), since = span ? Date.now() - (+span) * 864e5 : 0;
-  return all.filter(th => (!since || th.list.some(m => Date.parse(mAt(m)) >= since)) && words.every(w => mNorm(th.subject).includes(w) || th.list.some(m =>
-    mNorm(m.body).includes(w) || mNorm(m.subject).includes(w) || mNorm(P(m.from_id).name).includes(w) || mNorm(P(m.from_id).dept).includes(w)
+  const X = ML.x || {}, fw = mNorm(X.from), tw = mNorm(X.to), d1 = X.d1 ? Date.parse(X.d1 + 'T00:00:00+09:00') : 0, d2 = X.d2 ? Date.parse(X.d2 + 'T23:59:59+09:00') : 0;
+  const hit = m => (!X.kind || m.kind === X.kind) && (!fw || mNorm(P(m.from_id).name).includes(fw) || mNorm(P(m.from_id).dept).includes(fw))
+    && (!tw || mTo(m.id).some(t => mNorm(P(t.staff_id).name).includes(tw)) || deptNames(m.depts).some(n => mNorm(n).includes(tw)))
+    && (!d1 || Date.parse(mAt(m)) >= d1) && (!d2 || Date.parse(mAt(m)) <= d2);
+  return all.filter(th => th.list.some(hit) && (!since || th.list.some(m => Date.parse(mAt(m)) >= since)) && words.every(w => mNorm(th.subject).includes(w) || th.list.some(m =>
+    mNorm(m.body).includes(w) || mNorm(m.subject).includes(w) || mNorm(JSON.stringify(m.memo || '')).includes(w) || mNorm(P(m.from_id).name).includes(w) || mNorm(P(m.from_id).dept).includes(w)
     || mTo(m.id).some(t => mNorm(P(t.staff_id).name).includes(w)) || (S.mailFiles || []).some(f => f.mail_id === m.id && mNorm(f.name).includes(w)))));
 }
 function mailDraftList(ds) {
@@ -7358,18 +7426,21 @@ VIEWS.mail = function () {
   const todoRoots = new Set(mailTodoMine().map(mRoot)), todoT = all.filter(th => todoRoots.has(th.root));
   const starT = all.filter(th => mFlag(th.root, 'star')), laterT = all.filter(th => mFlag(th.root, 'later')), drafts = S.mailDrafts || [];
   let ths = ML.tab === 'out' ? outT : ML.tab === 'todo' ? todoT : ML.tab === 'star' ? starT : ML.tab === 'later' ? laterT : inT;
-  const span = ML.span || '', searching = !!(q || span);
+  const span = ML.span || '', X = ML.x || {}, searching = !!(q || span || X.kind || X.from || X.to || X.d1 || X.d2);
   if (searching) ths = mailSearch(all, q, span);
   const th = ML.open && all.find(x => x.root === ML.open);
   if (th && th.list.some(mUnreadTo)) { const r = th.root; setTimeout(() => sb.rpc('mail_read', { p_root: r }).then(() => {}), 0);
     (S.mailTo || []).forEach(t => { if (t.staff_id === S.me.id && !t.read_at && th.list.some(m => m.id === t.mail_id)) t.read_at = new Date().toISOString(); });
     S.notices.forEach(n => { if (n.link === 'mail:' + r) n.is_read = true; }); setTimeout(() => { renderBell(); }, 0); }
   const right = ML.nw ? mailCompose() : th ? mailThreadHtml(th) : `<section class="panel mempty">${emptyArt('左の一覧からメールを選んでください')}</section>`;
-  return `${pageHead('院内メール', '', `<button class="btn primary" type="button" data-a="mailNew">${icon('mail')}新しく書く</button>`)}
+  return `${pageHead('院内メール', '', `<button class="btn primary" type="button" data-a="mailNew">${icon('mail')}新しく書く</button><button class="btn" type="button" data-a="mailNew" data-k="memo">${icon('chat')}伝言を書く</button><button class="btn" type="button" data-a="mailNew" data-k="chat">${icon('mega')}簡易連絡</button>`)}
   ${mailNoPtBig()}
   <div class="mailw ${ML.nw || th ? 'has-open' : ''}"><section class="panel flush mleft">
-    <div class="msearch">${icon('search')}<input id="mQ" placeholder="件名・本文・相手・ファイル名で探す" value="${esc(ML.q)}"><select id="mSpan" aria-label="期間">${[['', 'いつでも'], ['7', '1週間'], ['30', '1か月'], ['90', '3か月'], ['365', '1年']].map(([v, l]) => `<option value="${v}" ${span === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    ${searching ? `<p class="sub mqh">${q ? `「${esc(q)}」` : ''}${span ? `${q ? '・' : ''}${{ 7: '1週間', 30: '1か月', 90: '3か月', 365: '1年' }[span]}以内` : ''}で ${ths.length}件（受け取った・送った すべてから）${q || span ? `<button type="button" class="btn text sm" data-a="mailSearchClear">やめる</button>` : ''}</p>` : tabs([['in', '受け取った', inT.filter(t => t.list.some(mUnreadTo)).length || null], ['todo', 'たのまれた', todoT.length || null], ['later', 'あとで', laterT.length || null], ['star', '大事', null], ['out', '送った', null], ['draft', '下書き', drafts.length || null]], ML.tab, 'data-a="mailTab" data-t')}
+    <div class="msearch">${icon('search')}<input id="mQ" placeholder="件名・本文・相手・ファイル名で探す" value="${esc(ML.q)}"><select id="mSpan" aria-label="期間">${[['', 'いつでも'], ['7', '1週間'], ['30', '1か月'], ['90', '3か月'], ['365', '1年']].map(([v, l]) => `<option value="${v}" ${span === v ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="btn sm text" data-a="mailX" aria-expanded="${!!ML.xOpen}">くわしく</button></div>
+    ${ML.xOpen ? `<div class="mxs"><label class="f"><span class="fl">種類</span><select id="mxKind">${[['', 'すべて'], ['mail', 'メール'], ['memo', '伝言'], ['chat', '簡易連絡']].map(([v, l]) => `<option value="${v}" ${(X.kind || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f"><span class="fl">だれから</span><input id="mxFrom" value="${esc(X.from || '')}" placeholder="名前・部署"></label><label class="f"><span class="fl">だれへ</span><input id="mxTo" value="${esc(X.to || '')}" placeholder="名前・課"></label>
+      <label class="f"><span class="fl">いつから</span><input id="mxD1" type="date" value="${esc(X.d1 || '')}"></label><label class="f"><span class="fl">いつまで</span><input id="mxD2" type="date" value="${esc(X.d2 || '')}"></label></div>` : ''}
+    ${searching ? `<p class="sub mqh">${q ? `「${esc(q)}」` : ''}${span ? `${q ? '・' : ''}${{ 7: '1週間', 30: '1か月', 90: '3か月', 365: '1年' }[span]}以内` : ''}${[X.kind ? ({ mail: 'メール', memo: '伝言', chat: '簡易連絡' })[X.kind] : '', X.from ? `${X.from}から` : '', X.to ? `${X.to}へ` : '', X.d1 || X.d2 ? `${X.d1 || ''}〜${X.d2 || ''}` : ''].filter(Boolean).map(x => '・' + esc(x)).join('')}で ${ths.length}件（受け取った・送った すべてから）${searching ? `<button type="button" class="btn text sm" data-a="mailSearchClear">やめる</button>` : ''}</p>` : tabs([['in', '受け取った', inT.filter(t => t.list.some(mUnreadTo)).length || null], ['todo', 'たのまれた', todoT.length || null], ['later', 'あとで', laterT.length || null], ['star', '大事', null], ['out', '送った', null], ['draft', '下書き', drafts.length || null]], ML.tab, 'data-a="mailTab" data-t')}
     ${ML.tab === 'draft' && !searching ? mailDraftList(drafts) : mailListHtml(ths, ML.open)}</section>
     <div class="mright">${right}</div></div>`;
 };
@@ -7414,6 +7485,8 @@ document.addEventListener('input', e => {
   else if (id === 'mBody' && ML.nw) ML.nw.body = e.target.value;
   else if (id === 'mrBody') ML.rp.body = e.target.value;
   else if (id === 'mGrpName') ML.grpName = e.target.value;
+  else if (id === 'mmWho' && ML.nw?.memo) ML.nw.memo.who = e.target.value;
+  else if (id === 'mmTel' && ML.nw?.memo) ML.nw.memo.tel = e.target.value;
   else if ((id === 'mTo' || id === 'mQ') && e.isComposing) return;   // 日本語を変換している間は描き直さない
   else if (id === 'mTo' && ML.nw) { ML.nw.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $('#mTo'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }
   else if (id === 'mQ') { ML.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $('#mQ'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }
@@ -7427,10 +7500,19 @@ document.addEventListener('change', async e => {
   if (id === 'mSpan') { ML.span = e.target.value; ML.open = null; render(); }
   if (id === 'mLater' && ML.nw) { if (e.target.checked) ML.nw.sendAt = `${todayYmd(1)}T08:00`; else ML.nw.sendAt = null; render(); }
   if (id === 'mSendAt' && ML.nw) ML.nw.sendAt = e.target.value;
+  if (id === 'mmAt' && ML.nw?.memo) ML.nw.memo.at = e.target.value;
+  if (['mxKind', 'mxFrom', 'mxTo', 'mxD1', 'mxD2'].includes(id)) { ML.x = ML.x || {}; ML.x[{ mxKind: 'kind', mxFrom: 'from', mxTo: 'to', mxD1: 'd1', mxD2: 'd2' }[id]] = e.target.value; ML.open = null; render(); }
   if (id === 'mAdmWho') { ML.admWho = e.target.value; ML.adm = null; ML.admOpen = null; render(); }
 });
 async function mailAction(a, d) {
-  if (a === 'mailNew') { ML.nw = { to: [], depts: [], subject: '', body: '', q: '', sendAt: null }; ML.pick = []; ML.open = null; ML.grpName = null; ML.draftId = null; render(); return true; }
+  if (a === 'mailX') { ML.xOpen = !ML.xOpen; if (!ML.xOpen) ML.x = {}; render(); return true; }
+  if (a === 'mailMemoWhat') { ML.nw.memo.what = d.w; render(); return true; }
+  if (a === 'mailPhraseUse') { const p0 = (S.mailPhrases || []).find(x => x.id === +d.id); if (!p0) return true; const id = ML.nw ? 'mBody' : 'mrBody', el = $('#' + id);
+    const v = (el?.value ? el.value.replace(/\s*$/, '\n') : '') + p0.text; if (ML.nw) ML.nw.body = v; else ML.rp.body = v; render(); $('#' + id)?.focus(); return true; }
+  if (a === 'mailPhraseSave') { const v = (ML.nw ? ML.nw.body : ML.rp.body || '').trim(); if (!v) { toast('残す文を書く欄に入れてから押してください'); return true; }
+    await rpc('mail_phrase_save', { p_text: v }, '「よく使う文」に残しました'); return true; }
+  if (a === 'mailPhraseDel') { await rpc('mail_phrase_delete', { p_id: +d.id }, '消しました'); return true; }
+  if (a === 'mailNew') { ML.nw = { kind: d.k || 'mail', to: [], depts: [], subject: '', body: '', q: '', sendAt: null }; ML.pick = []; ML.open = null; ML.grpName = null; ML.draftId = null; render(); return true; }
   if (a === 'mailAsk') { const r = S.ringi.find(x => x.id === +d.id); if (!r) return true; const c = cur(r);
     const to = !isMine(r) ? [r.owner_id] : c ? pendingOf(r, c).filter(x => x !== S.me.id) : [];
     S.open = null; go('mail'); ML.nw = { to, depts: [], subject: `「${r.title}」について`, body: '', q: '', ringi: r.id, sendAt: null }; ML.draftId = null; ML.pick = []; ML.open = null; ML.grpName = null; render(); setTimeout(() => $('#mBody')?.focus(), 50); return true; }
@@ -7446,7 +7528,7 @@ async function mailAction(a, d) {
   if (a === 'mailUseGroup') { const g = (S.mailGroups || []).find(x => x.id === +d.id); if (g) { g.members.forEach(id => { if (id !== S.me.id && !ML.nw.to.includes(id) && S.staff.some(s => s.id === id)) ML.nw.to.push(id); }); render(); } return true; }
   if (a === 'mailDelGroup') { await rpc('mail_group_delete', { p_id: +d.id }, '消しました'); return true; }
   if (a === 'mailCancel') { const n = ML.nw;   // 書きかけがあれば、だまって下書きに残す
-    if (n && (n.subject.trim() || n.body.trim()) && !ML.draftId) { const r = await rpc('mail_draft_save', { p_id: null, p_data: mailDraftData() }, '書きかけを下書きに残しました'); if (!r) return true; }
+    if (n && (n.kind || 'mail') === 'mail' && (n.subject.trim() || n.body.trim()) && !ML.draftId) { const r = await rpc('mail_draft_save', { p_id: null, p_data: mailDraftData() }, '書きかけを下書きに残しました'); if (!r) return true; }
     else if (n && ML.draftId) await rpc('mail_draft_save', { p_id: ML.draftId, p_data: mailDraftData() }, '下書きを残しました');
     ML.nw = null; ML.pick = []; ML.draftId = null; render(); return true; }
   if (a === 'mailDraftSave') { const r = await rpc('mail_draft_save', { p_id: ML.draftId || null, p_data: mailDraftData() }, '下書きに残しました'); if (r) { ML.draftId = r.data; render(); } return true; }
@@ -7468,13 +7550,15 @@ async function mailAction(a, d) {
   if (a === 'mailUnpick') { (d.w === 'mFile' ? ML.pick : ML.rpPick).splice(+d.i, 1); render(); return true; }
   if (a === 'mailSend') { const n = ML.nw;
     if (!n.to.length && !n.depts.length) { toast('あて先を選んでください'); return true; }
-    if (!n.subject.trim()) { toast('件名を入れてください'); return true; }
+    if (n.kind === 'memo' && !n.memo?.what) { toast('用件を選んでください'); return true; }
+    if (n.kind === 'chat' && !n.body.trim() && !ML.pick.length) { toast('連絡を書いてください'); return true; }
+    if ((n.kind || 'mail') === 'mail' && !n.subject.trim()) { toast('件名を入れてください'); return true; }
     if (n.todo && !n.due) { toast('やることの期限を入れてください'); return true; }
     if (n.sendAt != null && !n.sendAt) { toast('送る時間を入れてください'); return true; }
     const sendAt = n.sendAt ? new Date(`${n.sendAt}:00+09:00`).toISOString() : null;   // 入れた時刻は日本時間
-    const r = await mailSendNow({ p_to: n.to, p_depts: n.depts, p_subject: n.subject, p_body: n.body, p_reply_to: null, p_todo: !!n.todo, p_due: n.todo ? n.due : null, p_ringi: n.ringi || null, p_send_at: sendAt, p_draft: ML.draftId || null }, ML.pick, !!sendAt);
+    const r = await mailSendNow({ p_to: n.to, p_depts: n.depts, p_subject: n.subject, p_body: n.body, p_reply_to: null, p_todo: !!n.todo, p_due: n.todo ? n.due : null, p_ringi: n.ringi || null, p_send_at: sendAt, p_draft: ML.draftId || null, p_kind: n.kind || 'mail', p_memo: n.kind === 'memo' ? n.memo : null }, ML.pick, !!sendAt);
     if (r) ML.draftId = null;
-    if (r) { ML.nw = null; ML.pick = []; ML.tab = 'out'; ML.open = r.data; render(); } return true; }
+    if (r) { const th0 = mailThreads().find(x => x.list.some(m => m.id === r.data)); ML.nw = null; ML.pick = []; ML.tab = 'out'; ML.open = th0 ? th0.root : r.data; render(); } return true; }
   if (a === 'mailReply') { const th = mailThreads().find(x => x.root === ML.open); if (!th) return true;
     if (!ML.rp.body.trim() && !ML.rpPick.length) { toast('返信を書いてください'); return true; }
     const lastOther = [...th.list].reverse().find(m => m.from_id !== S.me.id);
@@ -8074,11 +8158,12 @@ window.EXTRA_READ.push(() => {
 setInterval(() => { const c = $('#pcClock'); if (c) c.textContent = hmOf(Date.now()); }, 15000);
 
 // ログアウトしたら（ほかのタブでログアウトしたときも）、画面を読み直して、読み込んでいた中身を残さない
-sb.auth.onAuthStateChange((ev) => { if (ev !== 'SIGNED_OUT' || OUT.going) return; if (S.me) { OUT.going = true; location.reload(); } else loginView(); });
+sb.auth.onAuthStateChange((ev) => { if (ev !== 'SIGNED_OUT' || OUT.going) return; if (S.me || LOCK.st) { OUT.going = true; quietReload(); } else loginView(); });
 
 // ---------------------------------------------------------------- 使っていないときの自動ログアウト（共用のパソコンで、前の人のまま残らないように）
 // 10分のあいだ（12/5 あがさん）何もさわらなければログアウトする。1分前に知らせを出し、さわれば延びる。打刻用の端末の画面（ログインしていない）は対象外。
-const idleLimit = () => (TEST_HOST && +window.__idleMs) || IDLE_MS;
+// 画面の鍵が ON のときは、鍵の時間（決まりの数値 lock_min。はじめ10分）で鍵をかける（12/16）
+const idleLimit = () => (TEST_HOST && +window.__idleMs) || (LOCK.on ? LOCK.min * 60000 : IDLE_MS);
 const idleWarn = () => Math.min((TEST_HOST && +window.__idleWarnMs) || IDLE_WARN_MS, idleLimit() / 2);
 const idleLast = () => { let o = 0; try { o = +localStorage.getItem('ringi_act') || 0; } catch (_) {} return Math.max(OUT.at, o); };   // ほかのタブで使っているときも数に入れる
 function idleTouch() {
@@ -8091,17 +8176,17 @@ function idleWarnShow(left) {
   let el = document.getElementById('idleWarn');
   if (!el) {
     el = document.createElement('div'); el.id = 'idleWarn'; el.className = 'idlewarn'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-live', 'assertive');
-    el.innerHTML = `<div class="idlebox"><b>しばらく使われていません</b><p>あと <span class="num" id="idleLeft"></span> 秒で、自動でログアウトします。続けるときは、下のボタンを押すか、画面をさわってください。</p><button class="btn primary" type="button" id="idleStay">このまま使う</button></div>`;
+    el.innerHTML = `<div class="idlebox"><b>しばらく使われていません</b><p>あと <span class="num" id="idleLeft"></span> 秒で、${LOCK.on ? '画面に鍵がかかります（書きかけは下書きに残します）' : '自動でログアウトします'}。続けるときは、下のボタンを押すか、画面をさわってください。</p><button class="btn primary" type="button" id="idleStay">このまま使う</button></div>`;
     document.body.appendChild(el);
   }
   OUT.warn = true; const s = document.getElementById('idleLeft'); if (s) s.textContent = String(Math.max(1, Math.ceil(left / 1000)));
 }
 function idleCheck() {
-  if (!S.me || OUT.going) { if (OUT.warn) idleWarnHide(); return; }
+  if (!S.me || OUT.going || LOCK.going) { if (OUT.warn) idleWarnHide(); return; }
   const idle = Date.now() - idleLast(), lim = idleLimit();
   // 書きかけの申請があれば、下書きに残してから切る（12/13 改善案6。待つのは4秒まで）
   if (idle >= lim) { if (OUT.saving) return; OUT.saving = true; Promise.race([autoSave(), new Promise(ok => setTimeout(ok, 4000))])
-    .finally(() => { if (autoForm() && S.draftId && !AUTO.dirty) { try { sessionStorage.setItem('ringi_autosaved', '1'); } catch (_) {} } signOutHere('idle'); }); return; }
+    .finally(() => { if (autoForm() && S.draftId && !AUTO.dirty) { try { sessionStorage.setItem('ringi_autosaved', '1'); } catch (_) {} } if (LOCK.on) lockGo('idle'); else signOutHere('idle'); }); return; }
   if (idle >= lim - idleWarn()) idleWarnShow(lim - idle); else if (OUT.warn) idleWarnHide();
 }
 ['pointerdown', 'mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev => window.addEventListener(ev, idleTouch, { capture: true, passive: true }));
@@ -8134,13 +8219,246 @@ function verBar() {
   el.querySelector('#verGo').addEventListener('click', async e => {
     e.currentTarget.disabled = true;
     if (autoForm()) { AUTO.dirty = true; if (await Promise.race([autoSave(), new Promise(ok => setTimeout(() => ok(false), 4000))]) && S.draftId) { try { sessionStorage.setItem('ringi_reopen_draft', String(S.draftId)); } catch (_) {} } }
-    location.reload();
+    quietReload();
   });
 }
 function verLoop() { verCheck(); setTimeout(verLoop, verEvery()); }
 setTimeout(verLoop, verEvery());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - VER.at > 60000) verCheck(); });
 
+// ---------------------------------------------------------------- 画面の鍵（12/16 あがさん「やってみたい」）
+// 10分さわらないと、ログアウトの代わりに画面に鍵をかける。開けるのは鍵をかけた本人だけ（自分の4けたの番号）。
+// 鍵の画面の「別の人が使う」を押すと、前の人はログアウトして、次の人が自分のIDとパスワードで入る（共用のパソコンでも今と同じ使い方）。
+// 鍵をかけるときは、書きかけを下書きに残してから画面を読み直す＝読み込んでいた申請や名簿は、パソコンの中（画面・メモリ）に残さない。
+// データの側（lock_state・me()・表を読む決まり）でも鍵がかかるので、ブラウザの道具でのぞいても中身は返ってこない。
+// 機能のスイッチ「画面の鍵」が OFF のときは、今までどおり10分でログアウト。
+const LOCK = { on: false, st: null, buf: '', msg: '', busy: false, touchAt: 0, min: 10, going: false };
+const LEAVE = { ok: false };
+// 読み直す（自分で読み直すときは、×で閉じるときの確かめを出さない）
+function quietReload() { LEAVE.ok = true; location.reload(); }
+async function lockState() {
+  try { const r = await sb.rpc('lock_state'); if (r.error) return null; return r.data; } catch (_) { return null; }
+}
+// 鍵をかける前にいた画面（番号だけ。中身は残さない）。開けたあとに同じ画面へ戻す
+function lockBackSave() { try { if (S.me) sessionStorage.setItem('ringi_back', JSON.stringify({ view: S.view, open: S.open || null })); } catch (_) {} }
+function lockBackTake() { try { const v = JSON.parse(sessionStorage.getItem('ringi_back') || 'null'); sessionStorage.removeItem('ringi_back'); return v; } catch (_) { return null; } }
+function lockBackApply() {
+  const b = lockBackTake(); if (!b || !S.me) return false;
+  if (b.view && VIEWS[b.view]) S.view = b.view;
+  if (b.open && (S.ringi || []).some(r => r.id === b.open)) { openR(b.open); return true; }
+  render(); return true;
+}
+// 鍵をかける（why：idle＝さわらなかった／hand＝自分で押した）
+async function lockGo(why) {
+  if (LOCK.going) return; LOCK.going = true;
+  lockBackSave();
+  try { await Promise.race([sb.rpc('lock_now', { p_why: why }), new Promise(ok => setTimeout(ok, 3000))]); } catch (_) {}
+  try { localStorage.setItem('ringi_lock', String(Date.now())); } catch (_) {}   // ほかのタブも鍵の画面にする
+  await ntCloseAll();
+  quietReload();
+}
+const hm = t => { const d = new Date(t); return isNaN(d) ? '' : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function lockView(ls) {
+  if (ls) LOCK.st = ls;
+  const st = LOCK.st, who = esc(st.name || '');
+  NT.uid = st.id || NT.uid;
+  $('#bar').hidden = true; $('#navbar').hidden = true; $('#topnav').hidden = true; $('#notes').hidden = true;
+  document.body.classList.add('at-login', 'locked'); document.body.classList.remove('booting');
+  const pad = st.has_pin ? `<div class="pindots" aria-label="入れた数 ${LOCK.buf.length}／4">${[0, 1, 2, 3].map(i => `<span class="${i < LOCK.buf.length ? 'on' : ''}"></span>`).join('')}</div>
+    <div class="pinpad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map(k => k === 'del' ? `<button type="button" class="btn" data-lk="del">消す</button>`
+      : k === '' ? '<span></span>' : `<button type="button" class="btn pinkey" data-lk="${k}" ${st.wait ? 'disabled' : ''}>${k}</button>`).join('')}</div>` : '';
+  $('#view').innerHTML = `<section class="login pinbox lockbox"><div class="lform">
+    <div class="lockic" aria-hidden="true">${icon('lock')}</div>
+    <h1>画面に鍵がかかっています</h1>
+    <p class="sub"><b>${who}さん</b>が使っています。開けられるのは${who}さんだけです（自分の4けたの番号）。</p>
+    ${LOCK.msg ? `<div class="alert back slim" role="alert"><span class="ai">${icon('info')}</span><div class="ax"><b>${esc(LOCK.msg)}</b></div></div>` : ''}
+    ${st.has_pin ? '' : `<div class="alert back slim" role="alert"><span class="ai">${icon('info')}</span><div class="ax"><b>4けたの番号を決めていないので、この鍵は開けられません。「別の人が使う」でログアウトして、入り直してください。</b></div></div>`}
+    <p class="lknote" id="lkNote" ${NT.lockNote ? '' : 'hidden'}>${icon('bell')}知らせが来ています（中身は鍵を開けてから）</p>
+    ${pad}
+    <div class="lockalt"><button type="button" class="btn full" data-lk="switch">${icon('staff')}別の人が使う</button>
+      <p class="small muted">押すと、${who}さんはログアウトします（書きかけの申請は下書きに残っています）。次の人は自分のIDとパスワードで入ります。</p></div>
+    <p class="small muted lkwhen">鍵がかかった時刻 ${hm(st.locked_at)}／このまま使わないと ${hm(st.out_at)} に自動でログアウトします。</p>
+  </div></section>`;
+  ntStart();
+}
+async function lockPress(k) {
+  if (LOCK.busy || !LOCK.st) return;
+  if (k === 'switch') { await signOutHere('switch'); return; }
+  if (k === 'del') { LOCK.buf = LOCK.buf.slice(0, -1); lockView(); return; }
+  if (LOCK.st.wait || !LOCK.st.has_pin || LOCK.buf.length >= 4) return;
+  LOCK.buf += k; LOCK.msg = ''; lockView();
+  if (LOCK.buf.length < 4) return;
+  const v = LOCK.buf; LOCK.busy = true;
+  try {
+    const { data, error } = await sb.rpc('lock_open', { p_pin: v });
+    if (error || !data?.ok) {
+      LOCK.buf = '';
+      if (data?.ended) { await signOutHere('pinout'); return; }
+      LOCK.msg = error?.message || data?.msg || '番号がちがいます'; if (data?.wait) LOCK.st.wait = true; lockView(); return;
+    }
+    LOCK.st = null; LOCK.buf = ''; LOCK.msg = ''; LOCK.going = false;
+    document.body.classList.remove('locked');
+    markActive(); LOCK.touchAt = Date.now();
+    try { localStorage.setItem('ringi_unlock', String(Date.now())); } catch (_) {}   // ほかのタブも開ける
+    await start();
+  } finally { LOCK.busy = false; }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-lk]'); if (b && !b.disabled) lockPress(b.dataset.lk); });
+document.addEventListener('keydown', e => {
+  if (!LOCK.st || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[0-9]$/.test(e.key)) { e.preventDefault(); lockPress(e.key); } else if (e.key === 'Backspace') { e.preventDefault(); lockPress('del'); }
+});
+// ほかのタブで鍵をかけた・開けた
+window.addEventListener('storage', e => {
+  if (e.key === 'ringi_lock' && S.me && !LOCK.st && LOCK.on) { lockBackSave(); quietReload(); }
+  if (e.key === 'ringi_unlock' && LOCK.st && !LOCK.busy) { LOCK.st = null; LOCK.buf = ''; document.body.classList.remove('locked'); start(); }
+  if (e.key === 'ringi_cnt' && e.newValue) { try { ntTitle(JSON.parse(e.newValue).badge); } catch (_) {} }
+});
+// 人がさわっていることを、データの側にも1分に1回まで知らせる（データの側は「最後にさわった時刻＋鍵の時間＋2分」で鍵をかける）
+function lockTouch() {
+  if (!LOCK.on || !S.me || LOCK.st || LOCK.going) return;
+  const now = Date.now(); if (now - LOCK.touchAt < 60000) return; LOCK.touchAt = now;
+  sb.rpc('lock_touch').then(({ data }) => { if (data === 'locked') { lockBackSave(); quietReload(); } else if (data === 'ended') signOutHere('ended'); }, () => {});
+}
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => window.addEventListener(ev, lockTouch, { capture: true, passive: true }));
+
+// ---------------------------------------------------------------- 件数（タスクバーのマーク・タブの名前）とパソコンへの知らせ（ピロリン）
+// 1分おきに「承認待ち・読んでいない院内メール・読んでいないお知らせ」の数を聞く（数と番号だけ。中身は聞かない）。
+//  ・アプリとして入れた人（Edge・Chrome）：タスクバーのマークに数（App Badging）。入れていない人：タブの名前の頭に「(3)」
+//  ・「知らせを受け取る」を ON にした人：新しく来たら、右下にパソコンの知らせ（音つき＝Windows の知らせの音）
+//      知らせの文に、題名・申請した人の名前などの中身は出さない（Windows の知らせの一覧に、あとまで残るため）
+//      鍵の間は「知らせが来ました」だけ
+//  ・スリープから戻った・ネットがつながり直した・画面に戻ってきたときは、すぐに聞く。その間に来た分は1回の知らせにまとめる
+//  ・外のサービス（Web プッシュの配達の仕組み）は使わない＝ブラウザ（またはアプリの窓）が開いている間だけ届く。最小化していても届く
+//  ・タブがいくつ開いていても、聞くのと知らせるのは1つのタブだけ（Web Locks）
+const NT = { uid: null, started: false, lastPoll: 0, tick: Date.now(), lockNote: false, title: null, reg: null, every: (TEST_HOST && +window.__ntMs) || 60000 };
+const ntPrefKey = () => NT.uid ? 'ringi_ntf_' + NT.uid : '';
+const ntWanted = () => { try { return !!NT.uid && localStorage.getItem(ntPrefKey()) === '1' && 'Notification' in window && Notification.permission === 'granted'; } catch (_) { return false; } };
+const ntBaseKey = () => 'ringi_ntb_' + NT.uid;
+function ntBase() { try { return JSON.parse(localStorage.getItem(ntBaseKey()) || 'null'); } catch (_) { return null; } }
+function ntTitle(n) {
+  if (NT.title == null) NT.title = document.title.replace(/^\(\d+\+?\)\s*/, '');
+  document.title = (n > 0 ? `(${n > 99 ? '99+' : n}) ` : '') + NT.title;
+}
+function ntBadge(n) {
+  ntTitle(n);
+  try { if ('setAppBadge' in navigator) (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (_) {}
+  try { localStorage.setItem('ringi_cnt', JSON.stringify({ badge: n, t: Date.now() })); } catch (_) {}
+}
+async function ntRegGet() {
+  if (NT.reg) return NT.reg;
+  try { if ('serviceWorker' in navigator) NT.reg = await navigator.serviceWorker.getRegistration(); } catch (_) {}
+  return NT.reg || null;
+}
+async function ntShow(title, body, goTo) {
+  const opt = { body, tag: 'ringi', renotify: true, silent: false, icon: 'icon-192.png', data: { go: goTo || '' } };
+  const reg = await ntRegGet();
+  if (reg) { await reg.showNotification(title, opt); return; }
+  const n = new Notification(title, opt); n.onclick = () => { window.focus(); ntGo(goTo); n.close(); };
+}
+async function ntCloseAll() { try { const reg = await ntRegGet(); if (reg) (await reg.getNotifications({ tag: 'ringi' })).forEach(n => n.close()); } catch (_) {} }
+function ntGo(goTo) {
+  window.focus();
+  if (!S.me || LOCK.st) return;   // 鍵の間は、開けてから
+  if (goTo === 'turn') go('wait'); else if (goTo === 'mail' && S.mailReady) go('mail'); else if (goTo === 'notice') { S.notesOpen = true; renderNotes(); }
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.ringi === 'go') ntGo(e.data.go); });
+async function ntPoll(why) {
+  if (!NT.uid || NT.busy) return; NT.busy = true; NT.lastPoll = Date.now();
+  try {
+    const b = ntBase();
+    const { data, error } = await sb.rpc('my_counts', { p_notice: b?.n || 0, p_mail: b?.m || 0 });
+    if (error || !data) return;
+    if (data.state === 'ended') { signOutHere('ended'); return; }
+    if (data.state === 'locked' && S.me && !LOCK.st) { lockBackSave(); quietReload(); return; }
+    ntBadge(data.badge || 0);
+    const nTurn = b ? data.new_turn : 0, nMail = b ? data.new_mail : 0, nNote = b ? data.new_notice : 0, all = nTurn + nMail + nNote;
+    try { localStorage.setItem(ntBaseKey(), JSON.stringify({ n: data.max_notice || 0, m: data.max_mail || 0 })); } catch (_) {}
+    if (LOCK.st) { if (all > 0) NT.lockNote = true; const el = document.getElementById('lkNote'); if (el) el.hidden = !NT.lockNote; }
+    if (all > 0 && ntWanted()) {
+      if (LOCK.st) await ntShow('稟議・申請', '知らせが来ました（中身は、画面の鍵を開けてから見られます）', '');
+      else {
+        const parts = [nTurn ? `承認待ち${nTurn}` : '', nMail ? `院内メール${nMail}` : '', nNote ? `お知らせ${nNote}` : ''].filter(Boolean);
+        const one = parts.length === 1 && all === 1;
+        const title = one ? (nTurn ? '承認待ちが1件届きました' : nMail ? '院内メールが1通届きました' : 'お知らせが1件届きました') : `${all}件の知らせが来ました`;
+        await ntShow(title, one ? 'ここを押すと、その画面を開きます' : `（${parts.join('・')}）ここを押すと開きます`, nTurn ? 'turn' : nMail ? 'mail' : 'notice');
+      }
+    }
+  } catch (_) { /* つながらないときは次の回に */ } finally { NT.busy = false; }
+}
+// 1つのタブだけが聞く（そのタブを閉じたら、ほかのタブが引きつぐ）
+function ntStart() {
+  if (NT.started || !NT.uid) return; NT.started = true;
+  const run = () => {
+    ntPoll('start');
+    setInterval(() => {
+      const now = Date.now(), gap = now - NT.tick; NT.tick = now;
+      // スリープから戻った（時計が大きく飛んだ）・決まった間がたった、ならすぐ聞く
+      if (gap > 45000 || now - NT.lastPoll >= NT.every) ntPoll(gap > 45000 ? 'wake' : 'tick');
+    }, Math.min(15000, NT.every));
+    window.addEventListener('online', () => ntPoll('online'));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - NT.lastPoll > 10000) ntPoll('back'); });
+  };
+  if (navigator.locks && navigator.locks.request) navigator.locks.request('ringi-notify', () => { run(); return new Promise(() => {}); }).catch(run);
+  else run();
+}
+// ログインした直後：前の人・前のログインの数を土台にしない（入ったときに古い分をまとめて鳴らさない）
+function ntResetBase(uid) { try { localStorage.removeItem('ringi_ntb_' + uid); } catch (_) {} }
+// ログアウトしたら、マークと知らせを消す（次に使う人に前の人の数を見せない）
+async function ntClear() { ntBadge(0); await ntCloseAll(); try { localStorage.removeItem('ringi_cnt'); } catch (_) {} }
+
+// ×で閉じようとしたら確かめる（知らせを受け取る人だけ。閉じるとログアウトになり、知らせが届かなくなるため）
+// 確かめの文はブラウザが決めた文（「このサイトを離れますか？」など）で、こちらでは変えられない
+window.addEventListener('beforeunload', e => {
+  if (LEAVE.ok || OUT.going || !(S.me || LOCK.st) || !ntWanted()) return;
+  e.preventDefault(); e.returnValue = '';
+});
+
+// アプリとして入れる（Edge・Chrome）。入れると、タスクバーのマークに件数が出て、窓を閉じるまで知らせが届く
+const APP = { evt: null };
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); APP.evt = e; if (S.view === 'mypw') render(); });
+window.addEventListener('appinstalled', () => { APP.evt = null; toast('アプリとして入れました。タスクバーにピン留めしておくと便利です'); if (S.view === 'mypw') render(); });
+const appInstalled = () => { try { return matchMedia('(display-mode: standalone)').matches; } catch (_) { return false; } };
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || TEST_HOST)) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then(r => { NT.reg = r; }, () => {}); });
+}
+// 自分の設定（パスワードを変える の画面の下）：パソコンへの知らせ・アプリとして入れる・鍵をかける
+function ntPanel() {
+  const sup = 'Notification' in window, perm = sup ? Notification.permission : 'denied', on = ntWanted();
+  const pref = (() => { try { return localStorage.getItem(ntPrefKey()) === '1'; } catch (_) { return false; } })();
+  return `<section class="panel" id="ntPanel"><h2>${icon('bell')}パソコンへの知らせ（ピロリン）</h2>
+    <p class="small muted">承認待ちが来た・院内メールが届いた・お知らせが来たときに、画面の右下に知らせを出して音で知らせます。このパソコンのこのブラウザだけの設定です（共用のパソコンでは、使う人ごとに ON にします）。
+    知らせの文には、題名や名前などの中身は出しません。画面に鍵がかかっている間は「知らせが来ました」だけです。</p>
+    ${!sup ? '<p>このブラウザは知らせに対応していません（Edge か Chrome を使ってください）。</p>'
+      : perm === 'denied' ? '<p><b>このブラウザで知らせが止められています。</b>アドレスの左の鍵の印 →「通知」を「許可」にしてから、もう一度押してください。</p>'
+      : ''}
+    <div class="row"><button type="button" class="btn ${on ? '' : 'primary'}" data-a="ntToggle" ${!sup ? 'disabled' : ''}>${on ? '知らせを止める' : '知らせを受け取る（ON にする）'}</button>
+      ${on ? '<button type="button" class="btn" data-a="ntTest">試しに鳴らす</button>' : ''}
+      <span class="lbl ${on ? 'ok' : ''}">${on ? 'ON' : pref ? 'ON（ブラウザの許可待ち）' : 'OFF'}</span></div>
+    <ul class="small muted tight"><li>音は Windows の知らせの音です（Windows の「設定」→「システム」→「通知」で変えられます。「応答不可」の間は鳴りません）。</li>
+      <li>ブラウザ（またはアプリの窓）を開いている間だけ届きます。最小化していても届きます。パソコンがスリープの間は届かず、戻ったときに、その間に来た分を1回にまとめて知らせます。</li>
+      <li>知らせを受け取る人が×で閉じようとすると、閉じてよいか確かめます（閉じるとログアウトになり、知らせが届かなくなるため）。</li></ul></section>
+  <section class="panel"><h2>${icon('pc')}アプリとして入れる（Edge・Chrome）</h2>
+    <p class="small muted">入れると、タスクバーのマークに件数（承認待ち＋読んでいないメール＋お知らせ）が出ます。入れていないときは、タブの名前の頭に「(3)」のように出ます。お金はかかりません。</p>
+    ${appInstalled() ? '<p><b>今、アプリとして開いています。</b></p>' : APP.evt ? '<div class="row"><button type="button" class="btn primary" data-a="appInstall">アプリとして入れる</button></div>'
+      : '<p class="small">Edge：右上の「…」→「その他のツール」→「アプリ」→「このサイトをアプリとしてインストール」</p>'}
+    <p class="small muted">朝から自動で開くには（Edge）：アドレスに <code>edge://apps</code> と入れて開く → このアプリの「詳細」→「デバイスのログイン時に自動起動」を ON。入れるときの確かめの画面でも選べます。</p></section>
+  ${LOCK.on ? `<section class="panel"><h2>${icon('lock')}画面の鍵</h2><p class="small muted">${LOCK.min}分さわらないと、画面に自動で鍵がかかります。席を離れるときは、上の「鍵をかける」で今すぐかけられます。開けるのは自分の4けたの番号です。</p></section>` : ''}`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a=ntToggle],[data-a=ntTest],[data-a=appInstall],#lockNow'); if (!b) return;
+  if (b.id === 'lockNow') { await lockGo('hand'); return; }
+  const a = b.dataset.a;
+  if (a === 'ntToggle') {
+    if (ntWanted()) { try { localStorage.removeItem(ntPrefKey()); } catch (_) {} toast('知らせを止めました'); render(); return; }
+    let p = Notification.permission; if (p === 'default') { try { p = await Notification.requestPermission(); } catch (_) {} }
+    if (p === 'granted') { try { localStorage.setItem(ntPrefKey(), '1'); } catch (_) {} toast('知らせを受け取るようにしました'); ntStart(); }
+    else toast('ブラウザで知らせが止められています。アドレスの左の印から「通知」を許可してください');
+    render(); return;
+  }
+  if (a === 'ntTest') { await ntShow('稟議・申請（試し）', '知らせはこのように出ます。', ''); return; }
+  if (a === 'appInstall' && APP.evt) { const ev = APP.evt; APP.evt = null; try { await ev.prompt(); } catch (_) {} render(); }
+});
 // ---------------------------------------------------------------- 年末調整（試し。採用は未定なので、この区切りを消せば外れる）
 // 職員：入力（去年を写して始められる）→ 提出 → 原本（署名した申告書・保険の証明書）を郵送か手渡し。
 // 「年末調整の受付」を使える人：一覧 → 原本を受け取った → 確定（まとめてできる）・差し戻し → 給与ソフト用の CSV。

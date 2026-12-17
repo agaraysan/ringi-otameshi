@@ -1,0 +1,16 @@
+{
+  "name": "稟議・申請",
+  "short_name": "稟議・申請",
+  "description": "稟議・申請（パソコンに入れると、タスクバーに件数が出ます）",
+  "lang": "ja",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0017c1",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
