@@ -555,6 +555,8 @@ async function loadAll() {
     S.tripReady = 'travel_agents' in data; S.agents = data.travel_agents || [];
     // 院内メール（12/2）も、今回の貼り直しのあとから。届くのは自分が送った・受け取ったものだけ
     S.mailReady = 'mails' in data; S.mails = data.mails || []; S.mailTo = data.mail_to || []; S.mailFiles = data.mail_files || []; S.mailAdmin = data.mail_admin === true;
+    // 部署のお知らせ（12/17）も、今回の貼り直しのあとから。届くのは同じ部署の分と自分が出した分だけ
+    S.dnReady = 'dept_notes' in data; S.dn = data.dept_notes || []; S.dnHist = data.dept_note_hist || []; S.dnReads = data.dept_note_reads || []; S.dnCounts = data.dept_note_counts || [];
     S.mailReact = data.mail_react || []; S.mailGroups = data.mail_groups || []; S.mailFlags = data.mail_flags || []; S.mailDrafts = data.mail_drafts || []; S.mailPhrases = data.mail_phrases || [];
     // 年末調整（試し）も、今回（12/1）の貼り直しのあとから
     S.nmReady = 'nm_decl' in data; S.nmP = data.nm_periods || []; S.nmD = data.nm_decl || []; S.nmH = data.nm_hist || [];
@@ -563,6 +565,8 @@ async function loadAll() {
     S.nkRevs = data.nikkei_revs || []; S.nkPeople = data.nikkei_people || [];
     // 課の受け箱（12/6 あがさん）：決裁された申請が、その種類を見る課（届く部署に付けた課）の人に届く
     S.vbReady = 'view_inbox' in data; S.vbox = data.view_inbox || [];
+    // 車両管理（12/17）も、今回の貼り直しのあとから。台帳は「車両管理」の人だけ、知らせは自分あての分だけ届く
+    S.carReady = 'cars' in data; S.cars = data.cars || []; S.carWatch = data.car_watch || []; S.carFiles = data.car_files || []; S.carAlerts = data.car_alerts || [];
     // 要る分だけ読んでいるとき：有給・時間外の合計と、受け箱の新しい数は、データの側で数えたもの
     S.leaveSums = S.win ? data.leave_sums || {} : null; S.otSums = S.win ? data.ot_sums || {} : null; S.vbNewN = S.win && data.vb_new != null ? +data.vb_new : null;
     // よくある質問（12/11）も、今回の貼り直しのあとから
@@ -578,8 +582,10 @@ async function loadAll() {
     if (featOff('nenmatsu')) S.nmReady = false;
     if (featOff('mail')) S.mailReady = false;
     if (featOff('board')) S.boardReady = false;
+    if (featOff('dnote')) S.dnReady = false;
     if (featOff('nikkei')) S.nkReady = false;
     if (featOff('dorm')) S.dormReady = false;
+    if (featOff('car')) S.carReady = false;
   } else {
     const res = [];
     for (let i = 0; i < TABLES.length; i += 3) res.push(...await Promise.all(TABLES.slice(i, i + 3).map(t => sb.from(t).select('*'))));
@@ -594,10 +600,12 @@ async function loadAll() {
     S.hrReady = soft(...HR_TABLES);
     S.dormReady = soft('dorms', 'dorm_rooms', 'dorm_stays', 'dorm_ins');
     S.planReady = false; S.plans = []; S.confirms = [];
+    S.carReady = false; S.cars = []; S.carWatch = []; S.carFiles = []; S.carAlerts = [];
     S.vbReady = false; S.vbox = []; S.typeDepts = []; S.procDepts = []; S.procReady = false; S.marksReady = false; S.marks = [];
     S.win = null; WIN.asked = null; S.leaveSums = S.otSums = S.vbNewN = null;
     S.faqReady = false; S.faqs = []; S.otMine = [];
     S.nkReady = false; S.nkWins = []; S.nkItems = []; S.nkDays = []; S.nkLines = []; S.nkPays = []; S.nkRevs = []; S.nkPeople = [];
+    S.dnReady = false; S.dn = []; S.dnHist = []; S.dnReads = []; S.dnCounts = [];
     S.mailReady = false; S.mails = []; S.mailTo = []; S.mailFiles = []; S.mailAdmin = false; S.mailReact = []; S.mailGroups = []; S.mailFlags = []; S.mailDrafts = []; S.mailPhrases = [];
     const bad = res.map((r, i) => r.error ? `${TABLES[i]}：${r.error.code || r.error.status || ''} ${r.error.message || ''}` : null).filter(Boolean);
     if (bad.length) throw new Error(bad.join(' ／ '));
@@ -689,7 +697,7 @@ const SEEN_SKIP = new Set(['home', 'new', 'howto', 'ask', 'mypw', 'todo', 'surve
 function seenSub() {
   const v = S.view;
   const x = v === 'team' ? S.teamWho : v === 'hr' ? HR.hrOpen : v === 'contracts' ? HR.ctOpen : v === 'nmAdmin' ? NM.open
-    : v === 'mail' ? ML.open : v === 'mailAdmin' ? ML.admWho : null;
+    : v === 'mail' ? ML.open : v === 'mailAdmin' ? ML.admWho : v === 'car' ? CAR.open : null;
   return x == null || x === '' ? null : String(x);
 }
 function logOpen(kind, key, sub) {
@@ -920,6 +928,7 @@ async function start() {
   $('#lockNow').hidden = !LOCK.on;
   if (!lockBackApply()) render();   // 鍵を開けたあとは、鍵の前にいた画面へ戻す
   ntStart();
+  carPopAuto();   // 車検・保険の期限のお知らせ（ポップアップ。12/17）
 }
 
 // ---------------------------------------------------------------- 回る順番（見込み）
@@ -1042,6 +1051,7 @@ function navHtml() {
     ${S.workReady && canTeam() ? b('team', '部署の勤務', 'cal') : ''}
     ${S.workReady && canTeam() ? b('attclose', '月の締め', 'check') : ''}
     ${b('org', '組織図', 'org')}
+    ${S.dnReady ? b('dnote', '部署のお知らせ', 'mega', dnToRead().length ? `<span class="badge warn" title="まだ読んでいない部署のお知らせ">${dnToRead().length}</span>` : '') : ''}
     ${S.boardReady ? `<div class="ngroup">病院の中</div>${b('board', 'お知らせ', 'mega', bulToRead().length ? `<span class="badge warn" title="読んでほしいお知らせ">${bulToRead().length}</span>` : '')}${b('book', '予約', 'key')}${b('docs', '文書', 'book')}${b('ask', '規程の質問', 'chat')}` : ''}
     ${S.hrReady ? hrNav(b) : ''}
     ${S.flowReady && canTeam() ? b('ot', '勤怠の見張り', 'warn', (() => { const n = watchPeople().filter(x => otStat(x.id).level !== 'ok').length; return n ? `<span class="badge warn" title="気をつける人">${n}</span>` : ''; })()) : ''}
@@ -1052,6 +1062,7 @@ function navHtml() {
       nmNav(b, false, true),
       nkCan() ? b('nikkei', '受付の日計表', 'yen', nkBadge() ? `<span class="badge warn">${nkBadge()}</span>` : '') : '',
       S.dormReady && can('dorm') ? b('dorm', '寮の火災保険', 'home', dormAlertN() ? `<span class="badge warn" title="解約・期限">${dormAlertN()}</span>` : '') : '',
+      carOn() ? b('car', '車両管理', 'car', carAlertN() ? `<span class="badge warn" title="車検・保険の期限">${carAlertN()}</span>` : '') : '',
       S.tripReady && can('trip') ? b('agents', '旅行代理店', 'plane') : '',
       S.permReady && can('perm') ? b('perm', '使える機能', 'perm', permDraftN() ? `<span class="badge warn" title="まだ確定していない変更">${permDraftN()}</span>` : '') : '',
       S.permReady && can('perm') ? b('access', '見える範囲（矢印）', 'access', acDraftN() ? `<span class="badge warn" title="まだ確定していない変更">${acDraftN()}</span>` : '') : ''].join('');
@@ -1071,7 +1082,7 @@ const MENU_NEW = (() => { try { const q = new URLSearchParams(location.search).g
 const MENU_TOP = (() => { try { const q = new URLSearchParams(location.search).get('menu'); if (q) localStorage.setItem('ringi_menu_pos', q); return MENU_NEW && (q || localStorage.getItem('ringi_menu_pos') || 'top') === 'top'; } catch (_) { return MENU_NEW; } })();
 // 一般の職員には出ないもの（所属長・使える機能を付けた人・届く部署の人にだけ出るもの）に付ける印（12/2 あがさん）
 // 12/13 あがさん「管理は全体の管理者だけ」：「管理」「管理者用」の言葉は全体の管理者にだけ出す。ほかの人には「担当の画面」「担当者用」
-const MGR_VIEWS = new Set(['staffadm', 'export', 'payroll', 'attclose', 'stuck', 'feat', 'mailAdmin', 'wait', 'done', 'sub', 'buy', 'team', 'ot', 'all', 'worklog', 'admin', 'audit', 'site', 'nmAdmin', 'dorm', 'agents', 'perm', 'access']);
+const MGR_VIEWS = new Set(['staffadm', 'export', 'payroll', 'attclose', 'stuck', 'feat', 'mailAdmin', 'wait', 'done', 'sub', 'buy', 'team', 'ot', 'all', 'worklog', 'admin', 'audit', 'site', 'nmAdmin', 'dorm', 'car', 'agents', 'perm', 'access']);
 const mgrTag = (sm = false) => `<span class="mgrtag ${sm ? 'sm' : ''}" title="一般の職員には出ません">${isAdmin() ? '管理者用' : '担当者用'}</span>`;
 function hubDefs() {
   const ap = isApprover(), w = waitingForMe().length, back = S.ringi.filter(r => isMine(r) && r.status === 'back').length, todo = myTodo();
@@ -1088,11 +1099,11 @@ function hubDefs() {
       [vbAny(), 'vbox', vbTitle(), bd(vbNew(), '受け箱の新しいもの', 'info')], [S.flowReady && buyAny(), 'buy', '物品購入の一覧'], [true, 'archive', '書類の保管（A4）']], first: ap && w ? 'wait' : 'list' },
     { k: 'work', label: '勤務・勤務予定', ic: 'clock', badge: bd(todo, '確かめること'), views: [[S.workReady, 'work', 'わたしの勤務', bd(todo, '確かめること')], [S.workReady && canTeam(), 'team', '部署の勤務表'], [S.workReady && canTeam(), 'attclose', '月の締め'], [S.flowReady && canTeam(), 'ot', '働き方の見張り']] },
     ...(hr ? [{ k: 'hr', label: '手続き', ic: 'user', badge: bd(hr.n, 'やること'), views: hr.views }] : []),
-    { k: 'info', label: 'お知らせ・院内', ic: 'mega', badge: bd(bulToRead().length + mailUnreadN(), '読んでほしい・まだ読んでいないメール'), views: [[S.mailReady, 'mail', '院内メール', bd(mailUnreadN(), 'まだ読んでいないメール', 'info')], [S.boardReady, 'board', 'お知らせ', bd(bulToRead().length, '読んでほしい')], [S.boardReady, 'book', '部屋・物の予約'], [S.boardReady, 'docs', '文書'], [S.boardReady, 'ask', '規程の質問']] },
+    { k: 'info', label: 'お知らせ・院内', ic: 'mega', badge: bd(bulToRead().length + dnToRead().length + mailUnreadN(), '読んでほしい・まだ読んでいないメール'), views: [[S.dnReady, 'dnote', '部署のお知らせ', bd(dnToRead().length, 'まだ読んでいない')], [S.mailReady, 'mail', '院内メール', bd(mailUnreadN(), 'まだ読んでいないメール', 'info')], [S.boardReady, 'board', 'お知らせ', bd(bulToRead().length, '読んでほしい')], [S.boardReady, 'book', '部屋・物の予約'], [S.boardReady, 'docs', '文書'], [S.boardReady, 'ask', '規程の質問']] },
     { k: 'money', label: '受付の日計表', ic: 'yen', badge: bd(nkBadge(), '確かめる・差し戻し・まだ出していない'), views: [[nkCan(), 'nikkei', '受付の日計表']] },
     { k: 'org', label: '組織図', ic: 'org', views: [[true, 'org', '組織図']] },
     { k: 'admin', label: isAdmin() ? '管理' : '担当の画面', ic: 'admin', views: [[stCan(), 'staffadm', '職員を追加する'], [!!S.feats && can('perm'), 'feat', '機能のスイッチ'], [listAny(), 'all', '全体の一覧'], [logAny(), 'worklog', '作業ログ'], [can('export'), 'export', '書き出し（CSV）'], [S.workReady && can('payroll'), 'payroll', '給与の書き出し（給与大臣）'], [S.flowReady && can('stuck'), 'stuck', '止まっている申請'], [can('types'), 'admin', '種類と回る順番'], [S.flowReady && can('audit'), 'audit', '監査の記録'],
-      [S.hrReady && isAdmin(), 'site', '病院の場所'], [S.nmReady && can('nenmatsu'), 'nmAdmin', '年末調整の受付'], [S.dormReady && can('dorm'), 'dorm', '寮の火災保険'], [S.tripReady && can('trip'), 'agents', '旅行代理店'], [S.permReady && can('perm'), 'perm', '使える機能'], [S.permReady && can('perm'), 'access', '見える範囲（矢印）'], [S.mailAdmin, 'mailAdmin', '院内メールの確かめ']] },
+      [S.hrReady && isAdmin(), 'site', '病院の場所'], [S.nmReady && can('nenmatsu'), 'nmAdmin', '年末調整の受付'], [S.dormReady && can('dorm'), 'dorm', '寮の火災保険'], [carOn(), 'car', '車両管理', bd(carAlertN(), '車検・保険の期限')], [S.tripReady && can('trip'), 'agents', '旅行代理店'], [S.permReady && can('perm'), 'perm', '使える機能'], [S.permReady && can('perm'), 'access', '見える範囲（矢印）'], [S.mailAdmin, 'mailAdmin', '院内メールの確かめ']] },
     { k: 'help', label: 'お試しの進め方', ic: 'info', views: [[TRIAL, 'howto', 'お試しの進め方']] },
     { k: 'me', label: 'パスワードを変える', ic: 'key', views: [[true, 'mypw', 'パスワードを変える']] },
   ];
@@ -1200,12 +1211,13 @@ function render() {
 
 // お知らせの行を押したときの行き先（申請・院内のお知らせ）
 const noteAttr = n => n.ringi_id ? `data-open="${n.ringi_id}"` : /^bulletin:\d+$/.test(n.link || '') ? `data-a="goBul" data-b="${n.link.split(':')[1]}"`
-  : /^(hr|contract|license|survey|stress|dorm|nenmatsu|mail|nikkei|attclose):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'access', 'audit'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
+  : /^dnote:\d+$/.test(n.link || '') ? `data-a="goDn" data-id="${n.link.split(':')[1]}"`
+  : /^(hr|contract|license|survey|stress|dorm|car|nenmatsu|mail|nikkei|attclose):\d+$/.test(n.link || '') ? `data-a="goLink" data-link="${esc(n.link)}"` : ['leave', 'access', 'audit'].includes(n.link) ? `data-a="goLink" data-link="${esc(n.link)}"` : '';
 // ホームに出す「回覧」と「読んでほしいお知らせ」
 // 発注されて、まだ受け取っていない自分の購入（届いたら「受け取った」を押す）
 function homeAlerts() {
   const cs = myCirc(), bs = bulToRead();
-  return `${duePanel()}${cs.length ? `<section class="alert info"><span class="ai">${icon('eye')}</span><div class="ax"><b>回覧が ${cs.length}件 届いています</b><p>${cs.slice(0, 3).map(r => esc(r.title)).join('・')}${cs.length > 3 ? ' ほか' : ''}。読んだら「見た」を押してください。</p></div><button class="btn" type="button" data-open="${cs[0].id}">見る</button></section>` : ''}
+  return `${duePanel()}${typeof carHomeAlert === 'function' ? carHomeAlert() : ''}${cs.length ? `<section class="alert info"><span class="ai">${icon('eye')}</span><div class="ax"><b>回覧が ${cs.length}件 届いています</b><p>${cs.slice(0, 3).map(r => esc(r.title)).join('・')}${cs.length > 3 ? ' ほか' : ''}。読んだら「見た」を押してください。</p></div><button class="btn" type="button" data-open="${cs[0].id}">見る</button></section>` : ''}
   ${bs.length ? `<section class="alert wait"><span class="ai">${icon('mega')}</span><div class="ax"><b>読んでほしいお知らせが ${bs.length}件 あります</b><p>${bs.slice(0, 3).map(b => esc(b.title)).join('・')}</p></div><button class="btn" type="button" data-nav="board">お知らせを見る</button></section>` : ''}`;
 }
 function renderNotes() {
@@ -1532,6 +1544,8 @@ function homeCards(withTiles) {
 }
 function homeAlt(kind, head, mainParts) {
   const ap = isApprover();
+  head += dnHome();   // 部署のお知らせはホームのいちばん上（12/17 あがさん）
+  if (typeof carHomeAlert === 'function') head += carHomeAlert();   // 車検・保険の期限のお知らせ（まだ「確認しました」を押していないもの。12/17）
   if (kind === 'a') return `${head}${homeCards()}${homePunchBottom()}${howtoTip()}`;
   if (kind === 'd') return `<div class="homed">${head}${homeCards(true)}${homePunchBottom()}${howtoTip()}</div>`;   // AとCの間（12/2 あがさん）：上に数字のタイル、下にカード
   if (kind === 'b') return `${head}<div class="hgA"><div class="hcol">${mainParts}</div><aside class="hside">${wMonth()}${wWeek()}${wTeam()}${wNews()}</aside></div>${homePunchBottom()}${howtoTip()}`;
@@ -1541,6 +1555,7 @@ function staffHome() {
   if (['a', 'b', 'c', 'd'].includes(HOME_ALT)) return homeAlt(HOME_ALT, pageHead(`${esc(S.me.name)} さん`, todayLabel()), HOME_ALT === 'a' || HOME_ALT === 'd' ? '' : todoPanel() + myReqMini());
   return `
   ${pageHead(`${esc(S.me.name)} さん`, `${todayLabel()}　差し戻しや、やらないといけないことは、上の「やること」にまとまって出ます。`)}
+  ${dnHome()}
   ${homePunchTop()}
   ${todoPanel()}
   ${homePunchBottom()}
@@ -5057,7 +5072,7 @@ const LOGEV = { login: '入れた', fail: '入れなかった', logout: 'ログ�
 const VKIND = { ringi: '申請を開いた', file: '添付を開いた', page: '画面を開いた' };
 const RKIND = { rpc: '手続き', table: '表を読む', storage: '添付書類', session: 'ログインが切れていた', night: '夜の見張り', function: 'AIの窓口' };
 const PAGE_NAMES = { admin: '種類と回る順番', agents: '出張の旅行代理店', all: '全体の一覧', archive: '書類の保管', attclose: '勤怠の月の締め', buy: '購入', site: '病院の場所',
-  contracts: '雇用契約', done: '決裁済み', dorm: '職員寮', export: '書き出し（CSV）', feat: '機能のスイッチ', hr: '入職・退職の手続き', lics: '資格・免許', list: 'わたしの申請',
+  contracts: '雇用契約', done: '決裁済み', dorm: '職員寮', car: '車両管理', export: '書き出し（CSV）', feat: '機能のスイッチ', hr: '入職・退職の手続き', lics: '資格・免許', list: 'わたしの申請',
   mail: '院内メール', mailAdmin: '院内メールの確かめ', nenmatsu: '年末調整', nikkei: '受付の日計表', nmAdmin: '年末調整（担当）', org: '組織図', ot: '時間外の見張り', otbulk: '時間外のまとめ申請',
   payroll: '給与の書き出し', perm: '使える機能', shime: '締め', staffadm: '職員を追加する', stress: 'ストレスチェック', stuck: '止まっている申請', sub: '回覧', team: '部署の勤務',
   vbox: '課の受け箱', wait: '承認待ち', work: '勤怠', worklog: '作業ログ', audit: '監査の記録' };
@@ -5514,6 +5529,7 @@ document.addEventListener('click', async e => {
   if (a === 'printFax') { doPrint('fax'); return; }
   if (a === 'printSum') { doPrint('sum'); return; }
   if (a && a.startsWith('mail') && await mailAction(a, d)) return;
+  if (a && (a.startsWith('dn') || a === 'goDn') && await dnAction(a, d)) return;   // 部署のお知らせ（12/17）
   if (a === 'goMail') { ML.tab = 'in'; ML.open = null; ML.nw = null; S.moreOpen = false; S.open = null; go('mail'); return; }
   if (a === 'goMailTodo') { ML.tab = 'todo'; ML.open = null; ML.nw = null; ML.q = ''; S.moreOpen = false; go('mail'); return; }
   if (a === 'goShime') { S.shimeTab = d.t || 'now'; S.moreOpen = false; go('shime'); return; }
@@ -7271,6 +7287,373 @@ document.addEventListener('change', e => {
 });
 // 選んだ人を変えると、まだ確定していない下書きは消える（部署・人ごとの下書きなので）
 const confirmLeave = () => { toast('まだ確定していない変更をやめて、ほかの人を選びました'); return true; };
+// ---------------------------------------------------------------- 車両管理（12/17 あがさん）
+// 台帳・車検証・期限を見る・直すのは「車両管理」（car）を付けた人だけ（はじめは全体の管理者だけ）。置き場所は「その他」の管理（担当の画面）。
+// 車検（2か月前・1か月前・切れた）と自賠責・任意保険（1か月前・切れた）の知らせは、車ごとに選んだ「知らせる部署」（所属する人全員）と「知らせる人」に、
+// 画面を開いたときのポップアップとベルで届く。受けた人に見えるのは、自分あての知らせの 呼び名・ナンバー・期限 だけ。各自「確認しました」を押すまで出る。
+// 予約は今回なし（12/17 あがさん）。アルコールチェックの記録も入れない（12/17 あがさん「たさなくていいよ」）。
+ICON.car = '<path d="M3 13l2.2-5.6A2 2 0 0 1 7.1 6h9.8a2 2 0 0 1 1.9 1.4L21 13v4a1 1 0 0 1-1 1h-1.5M3 13v4a1 1 0 0 0 1 1h1.5M3 13h18M8.5 18h7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>';
+const CAR_BUCKET = 'car-files';
+const CAR = { form: null, open: null, q: '', show: 'use', imp: null, popDone: false, watch: null, peek: null };
+const CW = { shaken: '車検', jibai: '自賠責', nini: '任意保険' };
+const CW_KEYS = ['shaken', 'jibai', 'nini'];
+const CF_KIND = { cert: '車検証', jibai: '自賠責の証明書', nini: '任意保険の証券', other: 'そのほか' };
+const carDue = (c, w) => w === 'shaken' ? c.shaken_to : w === 'jibai' ? c.jibai_to : c.nini_to;
+const slashDay = ymd => ymd ? ymd.replace(/^(\d{4})-0?(\d+)-0?(\d+)$/, '$1/$2/$3') : '';
+// データの側（date - interval 'n months'）と同じ数え方：月を戻して、その月にない日は月末にする
+function ymdMinusMonths(ymd, n) {
+  const [y, m, d] = ymd.split('-').map(Number); let mm = m - 1 - n, yy = y + Math.floor(mm / 12); mm = ((mm % 12) + 12) % 12;
+  const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+  return `${yy}-${String(mm + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}
+// いまの段（データの側の car_stage と同じ）：over・1m・2m・null
+function carStage(w, due) {
+  if (!due) return null; const t = todayYmd();
+  if (due < t) return 'over';
+  if (t >= ymdMinusMonths(due, 1)) return '1m';
+  if (w === 'shaken' && t >= ymdMinusMonths(due, 2)) return '2m';
+  return null;
+}
+const CST = { over: ['back', '切れている'], '1m': ['back', '1か月を切った'], '2m': ['wait', '2か月を切った'] };
+const carWorst = c => { const r = { over: 3, '1m': 2, '2m': 1 }; return CW_KEYS.map(w => carStage(w, carDue(c, w))).filter(Boolean).sort((a, b) => r[b] - r[a])[0] || null; };
+const carDept = id => (S.depts.find(d => d.id === id) || {}).name || '';
+const carOn = () => !!S.carReady && can('car');
+const carAlertN = () => carOn() ? S.cars.filter(c => c.status === 'use' && carWorst(c)).length : 0;
+const carMyPops = () => (S.carAlerts || []).filter(a => a.staff_id === S.me?.id && !a.seen_at && !a.closed_at);
+const carPopText = a => `${esc(a.label)}${a.plate ? `（${esc(a.plate)}）` : ''}の<b>${CW[a.what]}</b>${a.stage === 'over' ? `の期限が<b class="neg">切れています</b>（${slashDay(a.due)}）`
+  : `の期限は <b>${slashDay(a.due)}</b> です（あと${daysTo(a.due)}日）${a.what === 'shaken' && a.stage === '2m' ? '。車検を受けられる時期に入りました' : ''}`}`;
+
+// ---- 期限の表示（一覧・詳しく見る）
+function carDueCell(c, w) {
+  const due = carDue(c, w); if (!due) return '<span class="muted">—</span>';
+  const st = c.status === 'use' ? carStage(w, due) : null;
+  return `<span class="num">${slashDay(due)}</span>${st ? `<span class="lbl ${CST[st][0]} sm">${st === 'over' ? CST[st][1] : `あと${daysTo(due)}日`}</span>` : ''}`;
+}
+const carWatchTxt = c => {
+  const ws = S.carWatch.filter(w => w.car_id === c.id);
+  const ds = ws.filter(w => w.dept_id).map(w => carDept(w.dept_id)), ps = ws.filter(w => w.staff_id).map(w => P(w.staff_id).name);
+  return [...ds.map(x => `${esc(x)}（部署）`), ...ps.map(esc)].join('・') || '<span class="lbl back sm">選ばれていない</span>';
+};
+
+VIEWS.car = function () {
+  if (!carOn()) return VIEWS.home();
+  const use = S.cars.filter(c => c.status === 'use'), old = S.cars.filter(c => c.status !== 'use');
+  const nS = st => use.filter(c => carStage('shaken', c.shaken_to) === st).length;
+  const nIns = use.filter(c => ['jibai', 'nini'].some(w => carStage(w, carDue(c, w)))).length;
+  const q = toHalf(CAR.q || '').trim().toLowerCase();
+  const hit = c => !q || [c.label, c.plate, c.car_name, c.model_code, c.chassis_no, carDept(c.dept_id), c.place].some(x => toHalf(x || '').toLowerCase().includes(q));
+  const rows = (CAR.show === 'old' ? old : use).filter(hit).sort((a, b) => (a.shaken_to || '9').localeCompare(b.shaken_to || '9') || a.id - b.id);
+  return `${pageHead('車両管理', `車ごとに、車検証の中身・年式・期限・写しを残します。見る・直すのは「車両管理」を使える人だけです。車検（期限の2か月前・1か月前・切れたとき）と自賠責・任意保険（1か月前・切れたとき）は、車ごとに選んだ「知らせる部署・人」に、画面を開いたときのお知らせ（ポップアップ）とベルで届きます${tri('（時期と相手は仮）')}。`,
+    `<button class="btn primary" type="button" data-a="cCarNew">${icon('new')}車を登録する</button>`)}
+  ${summary([['car', 'turn', '使っている車', use.length, 'data-a="cCarShow" data-s="use"', '台'], ['warn', 'back', '車検が切れている', nS('over'), 'data-a="cCarShow" data-s="use"', '台'], ['clock', 'back', '車検まで1か月を切った', nS('1m'), 'data-a="cCarShow" data-s="use"', '台'],
+    ['clock', 'wait', '車検まで2か月を切った', nS('2m'), 'data-a="cCarShow" data-s="use"', '台'], ['shield', 'wait', '自賠責・任意保険が近い・切れた', nIns, 'data-a="cCarShow" data-s="use"', '台']])}
+  ${carForm()}
+  ${CAR.open ? carDetail(S.cars.find(c => c.id === CAR.open)) : ''}
+  <section class="panel flush"><div class="panel-h"><h2>${CAR.show === 'old' ? `使っていない車（${old.length}台）` : `使っている車（${use.length}台）`}</h2><span class="sp"></span>
+    <input type="search" id="carQ" class="carq" placeholder="呼び名・ナンバー・車名・部署で探す" value="${esc(CAR.q)}" aria-label="車を探す">
+    <button class="btn sm ${CAR.show === 'old' ? '' : 'text'}" type="button" data-a="cCarShow" data-s="${CAR.show === 'old' ? 'use' : 'old'}">${CAR.show === 'old' ? '使っている車を見る' : `使っていない車（${old.length}）`}</button></div>
+    <div class="dmtab"><table class="cartab"><thead><tr><th>呼び名・ナンバー</th><th>車名・型式</th><th>年式</th><th>使う部署</th><th>車検</th><th>自賠責</th><th>任意保険</th><th>知らせる部署・人</th><th></th></tr></thead>
+    <tbody>${rows.map(c => `<tr class="${CAR.open === c.id ? 'hi' : ''}" id="car${c.id}"><td><b>${esc(c.label)}</b><span class="sub num">${esc(c.plate || '')}</span></td>
+      <td>${esc(c.car_name || '')}<span class="sub">${esc(c.model_code || '')}</span></td><td class="num">${c.first_reg ? esc(c.first_reg.replace('-', '/')) : '<span class="muted">—</span>'}</td>
+      <td>${esc(carDept(c.dept_id))}</td><td>${carDueCell(c, 'shaken')}</td><td>${carDueCell(c, 'jibai')}</td><td>${carDueCell(c, 'nini')}</td>
+      <td class="small">${carWatchTxt(c)}</td><td><button class="btn sm" type="button" data-a="cCarOpen" data-id="${c.id}">開く</button></td></tr>`).join('')
+      || `<tr><td colspan="9" class="muted">${q ? '見つかりません' : 'まだ登録されていません'}</td></tr>`}</tbody></table></div></section>`;
+};
+
+// ---- 詳しく見る（車検証の中身・写し・知らせる部署と人・知らせの様子）
+function carDetail(c) {
+  if (!c) return '';
+  const fs = S.carFiles.filter(f => f.car_id === c.id);
+  const als = S.carAlerts.filter(a => a.car_id === c.id).sort((a, b) => b.id - a.id);
+  const cert = c.cert && typeof c.cert === 'object' ? Object.entries(c.cert).filter(([, v]) => v !== '' && v != null) : [];
+  const row = (l, v) => `<tr><th>${l}</th><td>${v || '<span class="muted">—</span>'}</td></tr>`;
+  const W = CAR.watch && CAR.watch.car === c.id ? CAR.watch : null;
+  const grp = {}; als.forEach(a => { const k = `${a.what}|${a.due}|${a.stage}`; (grp[k] = grp[k] || []).push(a); });
+  return `<section class="panel" id="carDet"><div class="panel-h"><h2>${icon('car')}${esc(c.label)}${c.plate ? `<span class="sub num">${esc(c.plate)}</span>` : ''}</h2>${c.status !== 'use' ? `<span class="lbl line">使っていない（${md(c.retired_on)}${c.retired_why ? `・${esc(c.retired_why)}` : ''}）</span>` : ''}<span class="sp"></span>
+    ${c.status === 'use' ? `<button class="btn sm" type="button" data-a="cCarEdit" data-id="${c.id}">直す・期限を入れる</button><button class="btn sm text" type="button" data-a="cCarRetire" data-id="${c.id}">使わなくなった</button>`
+      : `<button class="btn sm" type="button" data-a="cCarReuse" data-id="${c.id}">使う車に戻す</button>`}
+    <button class="btn sm text" type="button" data-a="cCarClose">閉じる</button></div>
+    <div class="cardet">
+      <table class="kvt carkv">${row('車名', esc(c.car_name))}${row('型式', esc(c.model_code))}${row('車台番号', `<span class="num">${esc(c.chassis_no)}</span>`)}${row('年式（初度登録年月）', esc((c.first_reg || '').replace('-', '年') + (c.first_reg ? '月' : '')))}
+        ${row('用途・自家用／事業用', esc(c.use_kind))}${row('乗車定員', c.seats ? `${c.seats}人` : '')}${row('置き場所', esc(c.place))}${row('使う部署', esc(carDept(c.dept_id)))}</table>
+      <table class="kvt carkv">${row('車検（有効期間の満了する日）', carDueCell(c, 'shaken'))}${row('自賠責', carDueCell(c, 'jibai'))}${row('任意保険', `${carDueCell(c, 'nini')}${c.nini_co || c.nini_no ? `<span class="sub">${esc(c.nini_co)} ${esc(c.nini_no)}</span>` : ''}`)}
+        ${row('メモ', esc(c.note).replace(/\n/g, '<br>'))}${row('最後に直した', `${fmtAt(c.updated_at)}・${esc(P(c.updated_by).name)}`)}</table>
+    </div>
+    <h3>車検証の中身${c.cert_src ? `<span class="sub">（${esc(c.cert_src)} から読み込んだ）</span>` : ''}</h3>
+    ${cert.length ? `<details class="carcert"><summary>${cert.length}項目を見る</summary><table class="kvt carkv">${cert.map(([k, v]) => row(esc(k), esc(typeof v === 'object' ? JSON.stringify(v) : String(v)))).join('')}</table></details>`
+      : '<p class="small muted">まだ読み込んでいません（「直す・期限を入れる」から、車検証閲覧アプリが書き出したファイルを読み込めます）。</p>'}
+    <h3>写し（車検証・保険の証券など）</h3>
+    <ul class="mini">${fs.map(f => `<li><span class="tdi">${icon('file')}</span><div class="x"><b>${esc(f.name)}</b><span>${CF_KIND[f.kind] || ''}・${fmtAt(f.at)}・${esc(P(f.by_id).name)}</span></div>
+      <button class="btn sm text" type="button" data-a="cCarFOpen" data-id="${f.id}">${icon('file')}開く</button><button class="btn sm text" type="button" data-a="cCarFPeek" data-id="${f.id}">${icon('eye')}のぞく</button></li>`).join('') || '<li class="muted">まだありません</li>'}</ul>
+    <div class="peek" id="carPeek" hidden></div>
+    <form id="carFile" class="form row" data-id="${c.id}"><label class="f"><span class="fl">写しの種類</span><select id="cfKind">${Object.entries(CF_KIND).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label class="f"><span class="fl">ファイル（PDF・写真、10MBまで）</span><input id="cfFile" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required></label>
+      <div class="actbar inpanel"><span class="sp"></span><button class="btn" type="submit">${icon('new')}写しを足す</button></div></form>
+    <p class="hint">付けた写しは外せません・差し替えられません（記録を消さない決まり）。新しい車検証は、新しい写しとして足してください。</p>
+    <h3>知らせる部署・人</h3>
+    ${W ? `<div class="carwatch">
+        <div class="chips">${W.depts.map(id => `<span class="lbl turn">${esc(carDept(id))}（部署）<button type="button" class="x" data-a="cCarWDel" data-k="d" data-v="${id}" aria-label="外す">×</button></span>`).join('')}${W.staff.map(id => `<span class="lbl turn">${esc(P(id).name)}<button type="button" class="x" data-a="cCarWDel" data-k="s" data-v="${id}" aria-label="外す">×</button></span>`).join('') || ''}</div>
+        <div class="row"><select id="cwDept"><option value="">部署を足す</option>${S.depts.filter(d => !W.depts.includes(d.id)).map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
+          <select id="cwStaff"><option value="">人を足す</option>${(S.staffAll || S.staff).filter(s => !W.staff.includes(s.id)).map(s => `<option value="${s.id}">${esc(s.name)}（${esc(s.dept)}）</option>`).join('')}</select></div>
+        <p class="hint">部署を選ぶと、その部署に所属する人全員に届きます（下の部署には届きません）。知らせを受ける人に見えるのは、呼び名・ナンバー・期限だけです。</p>
+        <div class="actbar inpanel"><button class="btn" type="button" data-a="cCarWCancel">やめる</button><span class="sp"></span><button class="btn primary" type="button" data-a="cCarWSave">${icon('check')}残す</button></div></div>`
+      : `<p>${carWatchTxt(c)} <button class="btn sm text" type="button" data-a="cCarWEdit" data-id="${c.id}">選び直す</button></p>`}
+    <h3>知らせた記録と「確認しました」</h3>
+    ${Object.keys(grp).length ? `<ul class="mini">${Object.entries(grp).map(([k, xs]) => { const [w, due, st] = k.split('|'); const seen = xs.filter(a => a.seen_at);
+      return `<li><span class="tdi">${icon('bell')}</span><div class="x"><b>${CW[w]}（${slashDay(due)}）${st === 'over' ? '切れた' : st === '1m' ? '1か月前' : '2か月前'}の知らせ</b><span>${fmtAt(xs[0].at)}・確認 ${seen.length}／${xs.length}人${xs.some(a => a.closed_at && !a.seen_at) ? '（次の知らせ・新しい期限で閉じた分あり）' : ''}</span>
+        <span class="small">${xs.map(a => `${esc(P(a.staff_id).name)}${a.seen_at ? `<span class="ok">✓</span>` : '<span class="muted">…</span>'}`).join('　')}</span></div></li>`; }).join('')}</ul>`
+      : '<p class="small muted">まだ知らせていません（期限が近づくと届きます）。</p>'}
+  </section>`;
+}
+
+// ---- 車検証閲覧アプリ（国土交通省）が書き出したファイルを読む：JSON・CSV（UTF-8）。項目の名前で探して、欄に入れる。
+// 書き出しの項目の名前は国の仕様（別紙）どおりのはずだが、本物のファイルではまだ確かめていない（12/17）。見つからない欄は空のまま。
+function carCsvRow(text) {
+  const rows = []; let cur = [], v = '', q = false;
+  for (let i = 0; i < text.length; i++) { const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { v += '"'; i++; } else q = false; } else v += ch; continue; }
+    if (ch === '"') q = true; else if (ch === ',') { cur.push(v); v = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; cur.push(v); v = ''; rows.push(cur); cur = []; } else v += ch; }
+  if (v !== '' || cur.length) { cur.push(v); rows.push(cur); }
+  return rows.filter(r => r.some(x => x !== ''));
+}
+function carFlat(o, out = {}) {
+  if (Array.isArray(o)) { o.forEach(x => carFlat(x, out)); return out; }
+  if (o && typeof o === 'object') Object.entries(o).forEach(([k, v]) => { if (v && typeof v === 'object') carFlat(v, out); else if (!(k in out) || out[k] === '') out[k] = v == null ? '' : String(v); });
+  return out;
+}
+const carNk = k => toHalf(k).replace(/[\s・_（）()「」]/g, '');
+const ERA = { '令和': 2018, R: 2018, '5': 2018, '平成': 1988, H: 1988, '4': 1988, '昭和': 1925, S: 1925, '3': 1925 };
+function carDateOf(flat, base, ym = false) {
+  const ks = Object.keys(flat).filter(k => carNk(k).startsWith(carNk(base)));
+  const pad = n => String(n).padStart(2, '0');
+  const one = s => { s = toHalf(s || '').trim(); let m;
+    if ((m = /^(\d{4})[\/.\-年]?(\d{1,2})[\/.\-月]?(\d{1,2})?日?$/.exec(s)) && +m[1] > 1900) return [+m[1], +m[2], m[3] ? +m[3] : 1];
+    if ((m = /^(令和|平成|昭和|[RHS])\s*(\d{1,2}|元)[\/.\-年]\s*(\d{1,2})[\/.\-月]?\s*(\d{1,2})?日?$/.exec(s))) return [ERA[m[1]] + (m[2] === '元' ? 1 : +m[2]), +m[3], m[4] ? +m[4] : 1];
+    return null; };
+  for (const k of ks) { const r = one(flat[k]); if (r) return ym ? `${r[0]}-${pad(r[1])}` : `${r[0]}-${pad(r[1])}-${pad(r[2])}`; }
+  // 元号・年・月・日が別の項目になっている形
+  const part = suf => { const k = ks.find(x => carNk(x).endsWith(suf)); return k ? toHalf(flat[k]).trim() : ''; };
+  const era = part('元号'), y = part('年'), mo = part('月'), d = part('日');
+  if (!y || !mo) return '';
+  let yy = +y.replace('元', '1'); if (!(yy > 1900)) { const e = ERA[era.replace(/\s/g, '')] ?? ERA[era.slice(0, 2)] ?? (yy < 100 && yy > 30 ? 1900 : 2000); yy = e + yy; }
+  if (!(yy > 1900 && +mo >= 1 && +mo <= 12)) return '';
+  return ym ? `${yy}-${pad(+mo)}` : (+d ? `${yy}-${pad(+mo)}-${pad(+d)}` : '');
+}
+function carFromCert(flat) {
+  const nk = Object.fromEntries(Object.keys(flat).map(k => [carNk(k), k]));
+  const get = (...names) => { for (const n of names) { const k = nk[carNk(n)]; if (k && String(flat[k]).trim()) return String(flat[k]).trim(); } return ''; };
+  const find = (f, not) => { const k = Object.keys(flat).find(x => carNk(x).includes(carNk(f)) && !(not && not.test(carNk(x))) && String(flat[x]).trim()); return k ? String(flat[k]).trim() : ''; };
+  return {
+    plate: get('自動車登録番号又は車両番号', '自動車登録番号', '車両番号') || find('登録番号', /軽自動車識別/),
+    car_name: get('車名'), model_code: get('型式'), chassis_no: get('車台番号') || find('車台番号'),
+    seats: get('乗車定員') || find('乗車定員', /備考/),
+    use_kind: [get('用途'), get('自家用・事業用の別', '自家用事業用の別')].filter(Boolean).join('・'),
+    place: get('使用の本拠の位置'),
+    shaken_to: carDateOf(flat, '有効期間の満了する日'),
+    first_reg: carDateOf(flat, '初度登録年月', true) || carDateOf(flat, '初度検査年月', true),
+  };
+}
+async function carReadCert(file) {
+  if (file.size > 2 * 1024 * 1024) throw new Error('ファイルが大きすぎます（車検証のファイルは2MBまで）');
+  let text = await file.text(); text = text.replace(/^\uFEFF/, '');
+  let flat;
+  if (/\.json$/i.test(file.name) || /^\s*[{[]/.test(text)) flat = carFlat(JSON.parse(text));
+  else if (/\.csv$/i.test(file.name)) { const r = carCsvRow(text); if (r.length < 2) throw new Error('CSV に中身がありません'); flat = Object.fromEntries(r[0].map((h, i) => [h, r[1][i] ?? ''])); }
+  else throw new Error('車検証閲覧アプリが書き出した JSON か CSV のファイルを選んでください');
+  const keys = Object.keys(flat); if (!keys.length || keys.length > 400) throw new Error('車検証のファイルの形ではないようです');
+  if (JSON.stringify(flat).length > 20000) throw new Error('中身が大きすぎます');
+  return flat;
+}
+
+// ---- 登録・直す・使わなくなった の入れもの（1つだけ開く）
+function carForm() {
+  const f = CAR.form; if (!f) return '';
+  const close = `<button class="btn" type="button" data-a="cCarFClose">やめる</button>`;
+  if (f.mode === 'retire') {
+    const c = S.cars.find(x => x.id === f.id);
+    return `<section class="panel" id="carFormP"><h2>使わなくなった（${esc(c?.label || '')}）</h2><form id="carRet" class="form" data-id="${f.id}">
+      <label class="f"><span class="fl">使わなくなった日</span><input id="crDay" type="date" required value="${todayYmd()}"></label>
+      <label class="f wide"><span class="fl">わけ<span class="opt">なくてもよい</span></span><input id="crWhy" maxlength="200" placeholder="例：買い替えたので手放した"></label>
+      <div class="actbar inpanel wide">${close}<span class="sp"></span><button class="btn primary" type="submit">${icon('check')}使っていない車にする</button></div></form>
+      <p class="hint">消しません。「使っていない車」の一覧に残り、期限の知らせは止まります。</p></section>`;
+  }
+  const c = f.id ? S.cars.find(x => x.id === f.id) : null;
+  const v = { ...(c || {}), ...(f.vals || {}) };
+  const deptOpts = S.depts.map(d => `<option value="${d.id}" ${+v.dept_id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
+  const inp = (id, k, label, opt = '', attrs = '') => `<label class="f"><span class="fl">${label}${opt ? `<span class="opt">${opt}</span>` : ''}</span><input id="${id}" value="${esc(v[k] ?? '')}" ${attrs}></label>`;
+  const imp = CAR.imp && CAR.imp.forId === (f.id || 0) ? CAR.imp : null;
+  return `<section class="panel" id="carFormP"><h2>${c ? `車を直す・期限を入れる（${esc(c.label)}）` : '車を登録する'}</h2>
+    <div class="carimp"><label class="f"><span class="fl">${icon('down')}車検証のファイルを読み込む<span class="opt">なくてもよい</span></span><input id="cfCert" type="file" accept=".json,.csv,application/json,text/csv"></label>
+      <p class="hint">国土交通省の「車検証閲覧アプリ」で電子車検証を読み取り、書き出した JSON か CSV のファイルを選ぶと、下の欄に入ります（手で打たなくて済みます）。入った中身を確かめてから「残す」を押してください。${tri('（本物のファイルでは、まだ確かめていません）')}</p>
+      ${imp ? `<p class="small"><span class="lbl ok sm">読み込みました</span> ${esc(imp.name)}：${imp.filled.length ? `${imp.filled.map(esc).join('・')} を入れました` : '<b>入れられる欄が見つかりませんでした</b>'}（中身は全部で${imp.n}項目、車検証の中身として残します）</p>` : ''}</div>
+    <form id="carSave" class="form" data-id="${c ? c.id : ''}" data-t="${esc(c ? c.updated_at : '')}">
+      ${inp('ccLabel', 'label', '呼び名', '', 'required maxlength="60" placeholder="例：送迎車1号"')}
+      ${inp('ccPlate', 'plate', 'ナンバー（自動車登録番号）', '', 'maxlength="100" placeholder="例：鹿児島 300 あ 12-34"')}
+      ${inp('ccName', 'car_name', '車名', '', 'maxlength="100"')}
+      ${inp('ccModel', 'model_code', '型式', '', 'maxlength="100"')}
+      ${inp('ccChassis', 'chassis_no', '車台番号', '', 'maxlength="100"')}
+      ${inp('ccFirst', 'first_reg', '年式（初度登録年月）', '', 'type="month"')}
+      ${inp('ccUse', 'use_kind', '用途・自家用／事業用', 'なくてもよい', 'maxlength="100" placeholder="例：乗用・自家用"')}
+      ${inp('ccSeats', 'seats', '乗車定員（人）', 'なくてもよい', 'inputmode="numeric" maxlength="3"')}
+      ${inp('ccPlace', 'place', '置き場所', 'なくてもよい', 'maxlength="100"')}
+      <label class="f"><span class="fl">使う部署</span><select id="ccDept"><option value="">選ぶ</option>${deptOpts}</select></label>
+      ${inp('ccShaken', 'shaken_to', '車検の期限（有効期間の満了する日）', '', 'type="date"')}
+      ${inp('ccJibai', 'jibai_to', '自賠責の期限', '', 'type="date"')}
+      ${inp('ccNiniCo', 'nini_co', '任意保険の会社', 'なくてもよい', 'maxlength="100"')}
+      ${inp('ccNiniNo', 'nini_no', '任意保険の証券番号', 'なくてもよい', 'maxlength="100"')}
+      ${inp('ccNini', 'nini_to', '任意保険の期限', '', 'type="date"')}
+      <label class="f wide"><span class="fl">メモ<span class="opt">なくてもよい</span></span><textarea id="ccNote" rows="2" maxlength="2000">${esc(v.note || '')}</textarea></label>
+      ${!c ? `<label class="f wide"><span class="fl">知らせる部署</span><select id="ccWDept"><option value="">あとで選ぶ</option>${S.depts.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select><span class="sub">ほかの部署・人は、登録したあとの「知らせる部署・人」で足せます</span></label>` : ''}
+      <div class="actbar inpanel wide">${close}<span class="sp"></span><button class="btn primary" type="submit">${icon('check')}${c ? '残す' : '登録する'}</button></div></form>
+      ${c ? '<p class="hint">期限を新しくすると、その期限について出ている知らせは閉じます（次の期限が近づくとまた届きます）。</p>' : ''}</section>`;
+}
+const carFormVals = () => ({ label: $('#ccLabel').value, plate: $('#ccPlate').value, car_name: $('#ccName').value, model_code: $('#ccModel').value, chassis_no: $('#ccChassis').value,
+  first_reg: $('#ccFirst').value, use_kind: $('#ccUse').value, seats: toHalf($('#ccSeats').value), place: $('#ccPlace').value, dept_id: $('#ccDept').value,
+  shaken_to: $('#ccShaken').value, jibai_to: $('#ccJibai').value, nini_co: $('#ccNiniCo').value, nini_no: $('#ccNiniNo').value, nini_to: $('#ccNini').value, note: $('#ccNote').value });
+const carOpenForm = form => { CAR.form = form; if (!form || form.mode !== 'imp') CAR.imp = null; render(); setTimeout(() => $('#carFormP')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
+const carFileUrl = async f => {
+  if (/^sample\//.test(f.path)) return new URL(f.path, location.href).href;   // 見本（架空）
+  const { data, error } = await sb.storage.from(CAR_BUCKET).createSignedUrl(f.path, 300, { download: dlName(f.name) });
+  return error || !data ? null : data.signedUrl;
+};
+
+// ---- ポップアップ（自分あての知らせ）。画面を開いたときに1回出す。「あとで」で閉じても、次に開いたときにまた出る
+function carPopHtml(list) {
+  return `<div class="carpop" role="dialog" aria-modal="true" aria-labelledby="carPopH"><div class="cpbox">
+    <h2 id="carPopH">${icon('car')}車検・保険の期限のお知らせ</h2>
+    <p class="small muted">担当の車の期限が近づいています（または切れています）。確かめたら「確認しました」を押してください。押すまで、画面を開くたびに出ます。</p>
+    <ul class="cplist">${list.map(a => `<li class="${a.stage === 'over' || a.stage === '1m' ? 'hot' : ''}"><span class="lbl ${CST[a.stage][0]} sm">${CST[a.stage][1]}</span><div>${carPopText(a)}</div>
+      ${a.seen_at ? `<span class="lbl ok sm">確認済み</span>` : `<button class="btn sm primary" type="button" data-a="cPopSeen" data-id="${a.id}">確認しました</button>`}</li>`).join('')}</ul>
+    <div class="actbar inpanel">${list.some(a => !a.seen_at) && list.length > 1 ? `<button class="btn" type="button" data-a="cPopSeenAll">全部 確認しました</button>` : ''}<span class="sp"></span>
+      ${carOn() ? '<button class="btn text" type="button" data-a="cPopGo">車両管理を開く</button>' : ''}<button class="btn" type="button" data-a="cPopClose">${list.some(a => !a.seen_at) ? 'あとで' : '閉じる'}</button></div>
+    </div></div>`;
+}
+function carPopShow(list) {
+  carPopHide();
+  if (!list.length) return;
+  const el = document.createElement('div'); el.id = 'carPopWrap'; el.innerHTML = carPopHtml(list); document.body.appendChild(el);
+  setTimeout(() => el.querySelector('button.primary, button')?.focus(), 30);
+}
+function carPopHide() { document.getElementById('carPopWrap')?.remove(); }
+// 画面を開いた（ログインした・読み直した）ときに出す
+function carPopAuto() {
+  if (CAR.popDone || !S.carReady || !S.me) return; CAR.popDone = true;
+  const l = carMyPops(); if (l.length) carPopShow(l);
+}
+// ホームの上：まだ「確認しました」を押していない知らせ
+function carHomeAlert() {
+  if (!S.carReady || !S.me) return '';
+  const l = carMyPops(); if (!l.length) return '';
+  return `<section class="alert back"><span class="ai">${icon('car')}</span><div class="ax"><b>車検・保険の期限のお知らせが ${l.length}件 あります</b><p>${l.slice(0, 2).map(a => `${esc(a.label)}の${CW[a.what]}（${slashDay(a.due)}）`).join('・')}${l.length > 2 ? ' ほか' : ''}</p></div><button class="btn" type="button" data-a="cPopOpen">見る</button></section>`;
+}
+
+document.addEventListener('input', e => { if (e.target.id === 'carQ') { CAR.q = e.target.value; const p = e.target.selectionStart; render(); const q = $('#carQ'); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch (_) {} } } });
+document.addEventListener('change', async e => {
+  if (e.target.id === 'cfCert') {
+    const file = e.target.files[0]; if (!file) return;
+    let flat; try { flat = await carReadCert(file); } catch (er) { toast(`読み込めませんでした：${er.message || er}`); e.target.value = ''; return; }
+    const got = carFromCert(flat), cur = carFormVals(), lab = { plate: 'ナンバー', car_name: '車名', model_code: '型式', chassis_no: '車台番号', seats: '乗車定員', use_kind: '用途', place: '置き場所', shaken_to: '車検の期限', first_reg: '年式' };
+    const filled = Object.keys(lab).filter(k => got[k]);
+    const vals = { ...cur, ...Object.fromEntries(filled.map(k => [k, got[k]])) };
+    if (!vals.label && got.plate) vals.label = got.plate;
+    CAR.imp = { forId: CAR.form?.id || 0, name: file.name, n: Object.keys(flat).length, filled: filled.map(k => lab[k]), cert: flat };
+    CAR.form = { ...(CAR.form || { mode: 'edit' }), vals }; render();
+    setTimeout(() => $('#carFormP')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+    return;
+  }
+  if (e.target.id === 'cwDept' || e.target.id === 'cwStaff') {
+    const W = CAR.watch; if (!W || !e.target.value) return;
+    if (e.target.id === 'cwDept') W.depts.push(+e.target.value); else W.staff.push(e.target.value);
+    render();
+  }
+});
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  const a = t.dataset.a, d = t.dataset;
+  if (a === 'goLink' && /^car:\d+$/.test(d.link || '')) {   // ベルのお知らせから
+    const id = +d.link.split(':')[1]; S.notesOpen = false;
+    if (carOn()) { go('car'); CAR.open = id; CAR.form = null; render(); setTimeout(() => $('#carDet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); return; }
+    renderNotes?.();
+    const mine = (S.carAlerts || []).filter(x => x.staff_id === S.me.id && x.car_id === id && !x.closed_at);
+    if (mine.length) carPopShow(mine); else toast('この知らせは、新しい期限が入ったので閉じました');
+    return;
+  }
+  if (!/^c(Car|Pop)/.test(a)) return;
+  if (a === 'cPopOpen') { carPopShow(carMyPops()); return; }
+  if (a === 'cPopClose') { carPopHide(); return; }
+  if (a === 'cPopGo') { carPopHide(); go('car'); return; }
+  if (a === 'cPopSeen' || a === 'cPopSeenAll') {
+    const ok = await rpc('car_alert_seen', { p_id: a === 'cPopSeen' ? +d.id : null }, '確認しました');
+    if (!ok) return;
+    const left = carMyPops(); if (left.length) carPopShow(left); else carPopHide();
+    return;
+  }
+  if (!carOn()) return;
+  if (a === 'cCarNew') { CAR.open = null; carOpenForm({ mode: 'edit', id: null }); return; }
+  if (a === 'cCarEdit') { carOpenForm({ mode: 'edit', id: +d.id }); return; }
+  if (a === 'cCarRetire') { carOpenForm({ mode: 'retire', id: +d.id }); return; }
+  if (a === 'cCarFClose') { CAR.form = null; CAR.imp = null; render(); return; }
+  if (a === 'cCarReuse') { await rpc('car_reuse', { p_car: +d.id }, '使う車に戻しました'); return; }
+  if (a === 'cCarShow') { CAR.show = d.s; render(); return; }
+  if (a === 'cCarOpen') { CAR.open = +d.id; CAR.watch = null; render(); setTimeout(() => $('#carDet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); return; }
+  if (a === 'cCarClose') { CAR.open = null; CAR.watch = null; render(); return; }
+  if (a === 'cCarWEdit') { const ws = S.carWatch.filter(w => w.car_id === +d.id); CAR.watch = { car: +d.id, depts: ws.filter(w => w.dept_id).map(w => w.dept_id), staff: ws.filter(w => w.staff_id).map(w => w.staff_id) }; render(); return; }
+  if (a === 'cCarWDel') { const W = CAR.watch; if (!W) return; if (d.k === 'd') W.depts = W.depts.filter(x => x !== +d.v); else W.staff = W.staff.filter(x => x !== d.v); render(); return; }
+  if (a === 'cCarWCancel') { CAR.watch = null; render(); return; }
+  if (a === 'cCarWSave') { const W = CAR.watch; if (!W) return;
+    const ok = await rpc('car_watch_set', { p_car: W.car, p_depts: W.depts, p_staff: W.staff }, '知らせる部署・人を残しました'); if (ok) { CAR.watch = null; render(); } return; }
+  if (a === 'cCarFOpen') { const f = S.carFiles.find(x => x.id === +d.id); if (!f) return;
+    const w = blankWin(); const url = await carFileUrl(f);
+    if (!url) { w?.close(); toast('写しを開けませんでした'); return; }
+    if (w) w.location.href = url; else location.href = url; return; }
+  if (a === 'cCarFPeek') { const f = S.carFiles.find(x => x.id === +d.id); if (!f) return;
+    let blob = null;
+    if (/^sample\//.test(f.path)) { const r = await fetch(f.path).catch(() => null); blob = r && r.ok ? await r.blob() : null; }
+    else { const { data } = await sb.storage.from(CAR_BUCKET).download(f.path); blob = data; }
+    if (!blob) { toast('写しを読めませんでした'); return; }
+    showPeek(blob, f.name, $('#carPeek')); return; }
+});
+document.addEventListener('submit', async e => {
+  const f = e.target;
+  if (!/^car(Save|Ret|File)$/.test(f.id)) return;
+  e.preventDefault();
+  if (f.id === 'carRet') { const ok = await rpc('car_retire', { p_car: +f.dataset.id, p_on: $('#crDay').value || null, p_why: $('#crWhy').value }, '使っていない車にしました'); if (ok) { CAR.form = null; render(); } return; }
+  if (f.id === 'carSave') {
+    const id = f.dataset.id ? +f.dataset.id : null, v = carFormVals();
+    const p = { ...v, _t: f.dataset.t || '' };
+    const imp = CAR.imp && CAR.imp.forId === (id || 0) ? CAR.imp : null;
+    if (imp) { p.cert = imp.cert; p.cert_src = imp.name; }
+    const wd = !id && $('#ccWDept') ? +$('#ccWDept').value || null : null;
+    const ok = await rpc('car_save', { p_id: id, p }, id ? '残しました' : '登録しました');
+    if (!ok) return;
+    const nid = ok.data;
+    if (wd) await rpc('car_watch_set', { p_car: nid, p_depts: [wd], p_staff: [] }, null);
+    CAR.form = null; CAR.imp = null; CAR.open = nid; render();
+    setTimeout(() => $('#carDet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+    return;
+  }
+  if (f.id === 'carFile') {
+    const car = +f.dataset.id, file = $('#cfFile').files[0]; if (!file) return;
+    const ext = /\.pdf$/i.test(file.name) ? 'pdf' : /\.jpe?g$/i.test(file.name) ? 'jpg' : /\.png$/i.test(file.name) ? 'png' : null;
+    if (!ext) { toast('PDF か写真（JPEG・PNG）を選んでください'); return; }
+    if (file.size > MAX_FILE) { toast('大きすぎます（1つ10MBまで）'); return; }
+    const mime = ext === 'pdf' ? 'application/pdf' : ext === 'jpg' ? 'image/jpeg' : 'image/png';
+    const why = await inspectFile(file, { ext, mime }).catch(() => null);
+    if (why) { toast(`「${file.name}」は付けられません：${why}`); return; }
+    const path = `car/${car}/${crypto.randomUUID()}.${ext}`;
+    const up = await sb.storage.from(CAR_BUCKET).upload(path, await file.arrayBuffer(), { contentType: mime, upsert: false });
+    if (up.error) { toast(`写しを置けませんでした（${up.error.message || 'つながりませんでした'}）`); return; }
+    const ok = await rpc('car_file_add', { p_car: car, p_kind: $('#cfKind').value, p_path: path, p_name: file.name }, '写しを足しました');
+    if (!ok) sb.storage.from(CAR_BUCKET).remove([path]).then(() => {});
+    return;
+  }
+});
+
+// 「期限が近い」（上の帯・ホーム）：車両管理の人に、車検・保険の期限（知らせの段に入ったもの。切れて60日まで）
+window.EXTRA_DUE = window.EXTRA_DUE || [];
+window.EXTRA_DUE.push(() => !carOn() ? [] : S.cars.filter(c => c.status === 'use').flatMap(c => CW_KEYS.map(w => [w, carDue(c, w)])
+  .filter(([w, due]) => carStage(w, due) && daysTo(due) >= -60)
+  .map(([w, due]) => ({ ic: 'car', kind: '車両管理', title: `${c.label}の${CW[w]}`, attr: `data-a="goLink" data-link="car:${c.id}"`, left: daysTo(due), sub: `${esc(c.plate || '')}・${md(due)}まで` }))));
 // ---------------------------------------------------------------- 院内メール（12/2 あがさん）
 // 職員どうしだけのかんたんなメール。返信はひとつながりで見える。見られるのは、送った人と受け取った人だけ。
 // 例外は「メールの管理者」＝全体の管理者（ほかの人は SQL Editor でしか付けられない）。見るだけで、見たことは記録に残る。
@@ -7281,12 +7664,15 @@ const mAt = m => m.send_at || m.at;
 const mWaiting = m => m.send_at && Date.parse(m.send_at) > Date.now();
 const mFlag = (r, k) => (S.mailFlags || []).some(x => x.root_id === r && x.staff_id === S.me.id && x[k]);
 const REACTS = [['確認しました', 'check'], ['了解', 'check'], ['ありがとう', 'star'], ['確認します', 'eye']];
-// 12/16 伝言メモ・簡易連絡（見本。12/17 あがさん：呼び名は「簡易連絡」）。伝言の用件は選ぶだけ（よく使う文は本人が足せる）
+// 12/16 伝言メモ・簡易連絡（見本）。12/17 あがさん：呼び名は「部署簡易連絡」で、同じ部署の中だけに送れる。伝言メモは部署簡易連絡に合体
+//   （書く画面の「電話の伝言として書く」で用件・だれから・電話番号・受けた時刻の欄が付く）。前に送った伝言メモはそのまま読める。伝言の用件は選ぶだけ
 const MEMO_WHAT = ['電話がありました', '折り返し電話をお願いします', 'また電話するそうです', '来られました（来客）', '伝言があります'];
-const KIND_LBL = { memo: '伝言', chat: '簡易連絡' };
+const KIND_LBL = { memo: '伝言', chat: '部署簡易連絡' };
 const kindTag = k => KIND_LBL[k] ? `<span class="mkind ${k}">${icon(k === 'memo' ? 'chat' : 'mega')}${KIND_LBL[k]}</span>` : '';
-// 一覧・見出しに出す題名（簡易連絡は題名がないので、いちばん新しい文の1行目）
-const thTitle = th => th.list[0].kind === 'chat' ? (th.last.body || '').split('\n')[0].slice(0, 40) || '（ファイル）' : th.subject;
+// 一覧・見出しに出す題名（部署簡易連絡は題名がないので、いちばん新しい文の1行目。電話の伝言なら用件）
+const thTitle = th => th.list[0].kind === 'chat' ? (th.last.body || '').split('\n')[0].slice(0, 40) || (th.last.memo?.what ? `電話の伝言：${th.last.memo.what}` : '') || '（ファイル）' : th.subject;
+// 部署簡易連絡を送れる相手：同じ部署（職員の所属が同じ）の人だけ（12/17 あがさん）
+const sameDept = id => { const p = S.staff.find(s => s.id === id); return !!p && p.dept_id === S.me.dept_id; };
 const deptNames = ids => (ids || []).map(id => deptById(id)?.name || '').filter(Boolean);
 // たのまれたこと（自分あてで、まだ済んでいない「やること」）
 const mailTodoMine = () => (S.mails || []).filter(m => m.todo && (S.mailTo || []).some(t => t.mail_id === m.id && t.staff_id === S.me.id && !t.done_at));
@@ -7320,8 +7706,8 @@ function memoCard(m) {
 function mailMsgHtml(m, to, admin) {
   const mine = m.from_id === S.me.id && !admin, rd = to.filter(t => t.read_at).length;
   if (m.kind === 'chat') return `<article class="mmsg chat ${mine ? 'mine' : ''}" id="mm${m.id}"><div class="mchath"><b>${esc(P(m.from_id).name)}</b>${deptNames(m.depts).length ? `<span class="sub">→ ${esc(deptNames(m.depts).map(x => x + 'あて').join('・'))}（${to.length}人）</span>` : ''}<span class="sub num">${fmtAt(mAt(m))}</span></div>
-    <div class="mbub">${esc(m.body)}</div>${mailFilesHtml(m.id, admin)}${mailReactHtml(m, to, admin)}
-    ${mine ? `<div class="mrd sub">${icon('eye')}${to.length === 1 ? (rd ? '読まれました' : 'まだ読まれていません') : `読んだ人 ${rd}／${to.length}人`}</div>` : ''}</article>`;
+    ${m.memo ? memoCard(m) : ''}${m.body ? `<div class="mbub">${esc(m.body)}</div>` : ''}${mailFilesHtml(m.id, admin)}${mailReactHtml(m, to, admin)}
+    ${mine ? chatSeenHtml(m, to) : ''}</article>`;
   return `<article class="mmsg ${mine ? 'mine' : ''}" id="mm${m.id}"><div class="mmh"><span class="av sm">${esc(P(m.from_id).name.slice(0, 1))}</span><div class="mmw"><b>${esc(P(m.from_id).name)}<small class="mdept">${esc([P(m.from_id).dept, P(m.from_id).title].filter(Boolean).join('・'))}</small></b><span class="sub">あて：${esc(deptNames(m.depts).length ? deptNames(m.depts).map(x => x + 'あて').join('・') + `（${to.length}人）` : mNames(to.map(t => t.staff_id)))}</span></div><span class="sub num">${fmtAt(mAt(m))}</span></div>
     ${mWaiting(m) && !admin ? `<div class="mwait">${icon('clock')}<span>${fmtAt(m.send_at)}に送ります（それまで相手には見えません）</span><button type="button" class="btn sm text danger" data-a="mailUnsend" data-id="${m.id}">送るのをやめる</button></div>` : ''}
     ${m.ringi_id ? `<button type="button" class="mringi" data-open="${m.ringi_id}">${icon('doc')}申請：${esc(S.ringi.find(r => r.id === m.ringi_id)?.title || `No.${m.ringi_id}`)}${icon('chevr')}</button>` : ''}
@@ -7329,6 +7715,14 @@ function mailMsgHtml(m, to, admin) {
     ${m.kind === 'memo' ? memoCard(m) : ''}${m.body ? `<div class="mmb">${esc(m.body)}</div>` : ''}${mailFilesHtml(m.id, admin)}
     ${mailReactHtml(m, to, admin)}
     ${mine ? `<div class="mrd sub" title="${esc(to.map(t => `${mWho(t.staff_id)}：${t.read_at ? fmtAt(t.read_at) + 'に読みました' : 'まだ'}`).join('\n'))}">${icon('eye')}${to.length === 1 ? (rd ? `${fmtAt(to[0].read_at)}に読まれました` : 'まだ読まれていません') : `読んだ人 ${rd}／${to.length}人`}</div>` : ''}</article>`;
+}
+// 12/17 部署簡易連絡を送った人に：見た人（開いた人）・「確認しました」を押した人・まだの人を名前で並べる
+function chatSeenHtml(m, to) {
+  const ck = new Set((S.mailReact || []).filter(x => x.mail_id === m.id && x.kind === '確認しました').map(x => x.staff_id));
+  const nm = t => esc(P(t.staff_id).name), seen = to.filter(t => t.read_at || ck.has(t.staff_id)), yet = to.filter(t => !t.read_at && !ck.has(t.staff_id));
+  return `<div class="mseen sub"><span class="msh">${icon('eye')}見た ${seen.length}／${to.length}人</span>
+    ${seen.length ? `<span class="msok">${seen.map(t => `<span class="msn ${ck.has(t.staff_id) ? 'ck' : ''}" title="${t.read_at ? esc(fmtAt(t.read_at)) + 'に見ました' : ''}${ck.has(t.staff_id) ? '・確認しました' : ''}">${ck.has(t.staff_id) ? icon('check') : ''}${nm(t)}</span>`).join('')}</span>` : ''}
+    ${yet.length ? `<span class="msyet">まだ：${yet.map(nm).join('・')}</span>` : ''}</div>`;
 }
 function mailTodoHtml(m, to, admin) {
   const me = !admin && to.find(t => t.staff_id === S.me.id), dn = to.filter(t => t.done_at).length, late = m.due_d && daysTo(m.due_d) < 0;
@@ -7346,20 +7740,24 @@ function mailPickHtml(arr, id) {
 }
 function mailCompose() {
   const n = ML.nw, ql = (n.q || '').trim();
-  const hitS = ql ? S.staff.filter(s => s.id !== S.me.id && !n.to.includes(s.id) && (s.name.replace(/\s/g, '').includes(ql.replace(/\s/g, '')) || s.dept.includes(ql) || (s.title || '').includes(ql))).slice(0, 8) : [];
-  const hitD = ql ? S.depts.filter(d => d.name.includes(ql) && !n.depts.includes(d.id) && S.staff.some(s => s.dept_id === d.id && s.id !== S.me.id)).slice(0, 4) : [];
-  const k = n.kind || 'mail';
-  return `<section class="panel mcomp ${k}"><div class="ph2"><h2>${icon(k === 'memo' ? 'chat' : k === 'chat' ? 'mega' : 'mail')}${k === 'memo' ? '伝言を書く' : k === 'chat' ? '簡易連絡を送る' : '新しいメール'}</h2><button type="button" class="btn text sm" data-a="mailCancel">やめる</button></div>
+  const k = n.kind || 'mail', ch = k === 'chat';   // 部署簡易連絡は、同じ部署の人・自分の部署だけが候補に出る
+  const hitS = ql ? S.staff.filter(s => s.id !== S.me.id && !n.to.includes(s.id) && (!ch || s.dept_id === S.me.dept_id) && (s.name.replace(/\s/g, '').includes(ql.replace(/\s/g, '')) || s.dept.includes(ql) || (s.title || '').includes(ql))).slice(0, 8) : [];
+  const hitD = ql ? S.depts.filter(d => d.name.includes(ql) && !n.depts.includes(d.id) && (!ch || d.id === S.me.dept_id) && S.staff.some(s => s.dept_id === d.id && s.id !== S.me.id)).slice(0, 4) : [];
+  const myDept = deptById(S.me.dept_id)?.name || '';
+  return `<section class="panel mcomp ${k}"><div class="ph2"><h2>${icon(ch ? 'mega' : 'mail')}${ch ? '部署簡易連絡を送る' : '新しいメール'}</h2><button type="button" class="btn text sm" data-a="mailCancel">やめる</button></div>
+    ${ch ? `<p class="mchnote sub">${icon('info')}同じ部署（${esc(myDept)}）の人にだけ送れます。ほかの部署の人へは「新しく書く」（院内メール）で送ってください。
+      ${n.depts.includes(S.me.dept_id) ? '' : `<button type="button" class="btn sm" data-a="mailAddDept" data-id="${S.me.dept_id}">${icon('user')}${esc(myDept)}のみんなへ</button>`}</p>` : ''}
     <div class="f"><span class="fl">あて先</span><div class="mtos">${n.to.map(id => `<span class="chip">${esc(P(id).name)}<small>${esc(P(id).dept)}</small><button type="button" data-a="mailRmTo" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}${n.depts.map(id => `<span class="chip dept">${esc(deptById(id)?.name || '')}（部署の全員）<button type="button" data-a="mailRmDept" data-id="${id}" aria-label="外す">${icon('x')}</button></span>`).join('')}
       <input id="mTo" class="mtoin" placeholder="名前か部署を入れて選ぶ" value="${esc(n.q || '')}" autocomplete="off"></div>
       ${hitS.length || hitD.length ? `<div class="mhits">${hitS.map(s => `<button type="button" class="mhit" data-a="mailAddTo" data-id="${s.id}"><b>${esc(s.name)}</b><span class="sub">${esc(s.dept)}・${esc(s.title)}</span></button>`).join('')}${hitD.map(d => `<button type="button" class="mhit" data-a="mailAddDept" data-id="${d.id}"><b>${esc(d.name)}</b><span class="sub">${k === 'mail' ? '部署の全員に送る' : 'この課あて（課の全員に届く）'}</span></button>`).join('')}</div>` : ''}</div>
       ${(S.mailGroups || []).length || n.to.length > 1 ? `<div class="mgrps"><span class="sub">よく送る相手：</span>${(S.mailGroups || []).map(g => `<span class="mgrp"><button type="button" class="chipbtn" data-a="mailUseGroup" data-id="${g.id}" title="${esc(g.members.map(mWho).join('・'))}">${icon('user')}${esc(g.name)}（${g.members.length}人）</button><button type="button" class="mgx" data-a="mailDelGroup" data-id="${g.id}" aria-label="消す">${icon('x')}</button></span>`).join('')}
         ${n.to.length > 1 ? (ML.grpName != null ? `<span class="mgsave"><input id="mGrpName" placeholder="名前（例：病棟会のメンバー）" value="${esc(ML.grpName)}" maxlength="40"><button type="button" class="btn sm primary" data-a="mailSaveGroup">残す</button><button type="button" class="btn sm text" data-a="mailGrpCancel">やめる</button></span>` : `<button type="button" class="btn sm text" data-a="mailGrpNew">${icon('new')}今のあて先を残す</button>`) : ''}</div>` : ''}
     ${n.ringi ? `<div class="mringi static">${icon('doc')}申請：${esc(S.ringi.find(r => r.id === n.ringi)?.title || '')}（メールにリンクが付きます）</div>` : ''}
-    ${k === 'memo' ? memoFields(n) : ''}
+    ${ch ? `<label class="chk mmemoon"><input type="checkbox" id="mMemoOn" ${n.memoOn ? 'checked' : ''}> 電話の伝言として書く（用件・だれから・電話番号・受けた時刻）</label>` : ''}
+    ${ch && n.memoOn ? memoFields(n) : ''}
     ${k === 'mail' ? `<label class="f"><span class="fl">件名</span><input id="mSub" maxlength="200" value="${esc(n.subject)}"></label>` : ''}
     ${mailNoPtSmall()}
-    <label class="f"><span class="fl">${k === 'memo' ? 'ひとこと（なくてもよい）' : k === 'chat' ? '連絡（何行でも書けます）' : '本文'}</span><textarea id="mBody" rows="${k === 'mail' ? 8 : 4}" ${k === 'chat' ? 'placeholder="例：○○さんが本日から1週間お休みです（12/16〜12/22）。理由：…"' : ''}>${esc(n.body)}</textarea></label>
+    <label class="f"><span class="fl">${ch && n.memoOn ? 'ひとこと（なくてもよい）' : ch ? '連絡（何行でも書けます）' : '本文'}</span><textarea id="mBody" rows="${k === 'mail' ? 8 : 4}" ${ch && !n.memoOn ? 'placeholder="例：○○さんが本日から1週間お休みです（12/16〜12/22）。理由：…"' : ''}>${esc(n.body)}</textarea></label>
     ${k === 'mail' ? '' : phraseChips()}
     ${mailPickHtml(ML.pick, 'mFile')}
     ${k !== 'mail' ? `<div class="row"><button type="button" class="btn primary" data-a="mailSend">${icon('send')}送る</button></div></section>` : `<div class="mtodoset"><label class="chk"><input type="checkbox" id="mTodo" ${n.todo ? 'checked' : ''}> やることにする（相手の「確認事項」に出て、済んだら「済み」を押してもらいます）</label>
@@ -7390,7 +7788,8 @@ function mailThreadHtml(th, admin) {
       ${admin ? '' : `<button type="button" class="mflag star ${mFlag(th.root, 'star') ? 'on' : ''}" data-a="mailFlag" data-r="${th.root}" data-k="star" aria-pressed="${mFlag(th.root, 'star')}">${icon('star')}大事</button><button type="button" class="mflag later ${mFlag(th.root, 'later') ? 'on' : ''}" data-a="mailFlag" data-r="${th.root}" data-k="later" aria-pressed="${mFlag(th.root, 'later')}">${icon('clock')}${mFlag(th.root, 'later') ? 'あとで確認（済んだら外す）' : 'あとで確認'}</button>`}</div>
     <div class="peek" id="mailPeek" hidden></div>
     ${th.list.map(m => mailMsgHtml(m, admin ? (ML.adm.mail_to || []).filter(t => t.mail_id === m.id) : mTo(m.id), admin)).join('')}
-    ${admin ? '' : th.list[0].kind === 'chat' ? `<div class="mreply">${mailNoPtSmall()}<textarea id="mrBody" rows="3" placeholder="連絡を書く（何行でも）">${esc(ML.rp.body)}</textarea>${phraseChips()}${mailPickHtml(ML.rpPick, 'mrFile')}
+    ${admin ? '' : th.list[0].kind === 'chat' && parties.some(id => !sameDept(id)) ? `<p class="mchnote sub">${icon('info')}ほかの部署の人が入っているので、部署簡易連絡では返事できません。院内メール（「新しく書く」）で送ってください。</p>`
+    : th.list[0].kind === 'chat' ? `<div class="mreply">${mailNoPtSmall()}<textarea id="mrBody" rows="3" placeholder="連絡を書く（何行でも）">${esc(ML.rp.body)}</textarea>${phraseChips()}${mailPickHtml(ML.rpPick, 'mrFile')}
       <div class="row"><button type="button" class="btn primary" data-a="mailReply" data-all="1">${icon('send')}送る${parties.length > 1 ? `（${parties.length}人）` : ''}</button></div></div>`
     : `<div class="mreply">${mailNoPtSmall()}<textarea id="mrBody" rows="3" placeholder="返信を書く">${esc(ML.rp.body)}</textarea>${mailPickHtml(ML.rpPick, 'mrFile')}
       <div class="row"><button type="button" class="btn primary" data-a="mailReply" data-all="0">${icon('send')}返信</button>${parties.length > 1 ? `<button type="button" class="btn" data-a="mailReply" data-all="1">全員に返信（${parties.length}人）</button>` : ''}</div></div>`}</section>`;
@@ -7401,11 +7800,11 @@ function mailListHtml(ths, open, admin) {
     return `<li><button type="button" class="mli ${un ? 'un' : ''} ${open === th.root ? 'on' : ''}" data-a="${admin ? 'mailAdmOpen' : 'mailOpen'}" data-r="${th.root}">${un ? '<i class="dot"></i>' : ''}<span class="mlw"><span class="mlt"><b>${esc(who)}</b><span class="sub num">${fmtAt(th.at)}</span></span><span class="mls">${fl}${th.list.some(m => m.todo && mTo(m.id).some(t => t.staff_id === S.me.id && !t.done_at)) && !admin ? `<span class="mltodo">${icon('flag')}やること</span>` : ''}${kindTag(th.list[0].kind)}${esc(thTitle(th))}${th.list.length > 1 ? `<span class="mlc num">${th.list.length}</span>` : ''}</span><span class="mlb sub">${esc((th.last.kind === 'memo' && !th.last.body ? [th.last.memo?.who, th.last.memo?.tel].filter(Boolean).join('　') : th.last.body).replace(/\s+/g, ' ').slice(0, 60))}</span></span></button></li>`; }).join('')}</ul>` : emptyArt(ML.q ? '見つかりませんでした' : 'メールはまだありません');
 }
 const mNorm = t => String(t || '').replace(/[\s\u3000]/g, '').toLowerCase();
-// 12/16 くわしく探す：種類（メール・伝言・簡易連絡）・だれから・だれへ・いつからいつまで
+// 12/16 くわしく探す：種類（メール・部署簡易連絡・電話の伝言）・だれから・だれへ・いつからいつまで
 function mailSearch(all, q, span) {
   const words = q.split(/[\s\u3000]+/).map(mNorm).filter(Boolean), since = span ? Date.now() - (+span) * 864e5 : 0;
   const X = ML.x || {}, fw = mNorm(X.from), tw = mNorm(X.to), d1 = X.d1 ? Date.parse(X.d1 + 'T00:00:00+09:00') : 0, d2 = X.d2 ? Date.parse(X.d2 + 'T23:59:59+09:00') : 0;
-  const hit = m => (!X.kind || m.kind === X.kind) && (!fw || mNorm(P(m.from_id).name).includes(fw) || mNorm(P(m.from_id).dept).includes(fw))
+  const hit = m => (!X.kind || (X.kind === 'memo' ? m.kind === 'memo' || !!m.memo : m.kind === X.kind)) && (!fw || mNorm(P(m.from_id).name).includes(fw) || mNorm(P(m.from_id).dept).includes(fw))
     && (!tw || mTo(m.id).some(t => mNorm(P(t.staff_id).name).includes(tw)) || deptNames(m.depts).some(n => mNorm(n).includes(tw)))
     && (!d1 || Date.parse(mAt(m)) >= d1) && (!d2 || Date.parse(mAt(m)) <= d2);
   return all.filter(th => th.list.some(hit) && (!since || th.list.some(m => Date.parse(mAt(m)) >= since)) && words.every(w => mNorm(th.subject).includes(w) || th.list.some(m =>
@@ -7433,14 +7832,14 @@ VIEWS.mail = function () {
     (S.mailTo || []).forEach(t => { if (t.staff_id === S.me.id && !t.read_at && th.list.some(m => m.id === t.mail_id)) t.read_at = new Date().toISOString(); });
     S.notices.forEach(n => { if (n.link === 'mail:' + r) n.is_read = true; }); setTimeout(() => { renderBell(); }, 0); }
   const right = ML.nw ? mailCompose() : th ? mailThreadHtml(th) : `<section class="panel mempty">${emptyArt('左の一覧からメールを選んでください')}</section>`;
-  return `${pageHead('院内メール', '', `<button class="btn primary" type="button" data-a="mailNew">${icon('mail')}新しく書く</button><button class="btn" type="button" data-a="mailNew" data-k="memo">${icon('chat')}伝言を書く</button><button class="btn" type="button" data-a="mailNew" data-k="chat">${icon('mega')}簡易連絡</button>`)}
+  return `${pageHead('院内メール', '', `<button class="btn primary" type="button" data-a="mailNew">${icon('mail')}新しく書く</button><button class="btn" type="button" data-a="mailNew" data-k="chat">${icon('mega')}部署簡易連絡</button>`)}
   ${mailNoPtBig()}
   <div class="mailw ${ML.nw || th ? 'has-open' : ''}"><section class="panel flush mleft">
     <div class="msearch">${icon('search')}<input id="mQ" placeholder="件名・本文・相手・ファイル名で探す" value="${esc(ML.q)}"><select id="mSpan" aria-label="期間">${[['', 'いつでも'], ['7', '1週間'], ['30', '1か月'], ['90', '3か月'], ['365', '1年']].map(([v, l]) => `<option value="${v}" ${span === v ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="btn sm text" data-a="mailX" aria-expanded="${!!ML.xOpen}">くわしく</button></div>
-    ${ML.xOpen ? `<div class="mxs"><label class="f"><span class="fl">種類</span><select id="mxKind">${[['', 'すべて'], ['mail', 'メール'], ['memo', '伝言'], ['chat', '簡易連絡']].map(([v, l]) => `<option value="${v}" ${(X.kind || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${ML.xOpen ? `<div class="mxs"><label class="f"><span class="fl">種類</span><select id="mxKind">${[['', 'すべて'], ['mail', 'メール'], ['chat', '部署簡易連絡'], ['memo', '電話の伝言']].map(([v, l]) => `<option value="${v}" ${(X.kind || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="f"><span class="fl">だれから</span><input id="mxFrom" value="${esc(X.from || '')}" placeholder="名前・部署"></label><label class="f"><span class="fl">だれへ</span><input id="mxTo" value="${esc(X.to || '')}" placeholder="名前・課"></label>
       <label class="f"><span class="fl">いつから</span><input id="mxD1" type="date" value="${esc(X.d1 || '')}"></label><label class="f"><span class="fl">いつまで</span><input id="mxD2" type="date" value="${esc(X.d2 || '')}"></label></div>` : ''}
-    ${searching ? `<p class="sub mqh">${q ? `「${esc(q)}」` : ''}${span ? `${q ? '・' : ''}${{ 7: '1週間', 30: '1か月', 90: '3か月', 365: '1年' }[span]}以内` : ''}${[X.kind ? ({ mail: 'メール', memo: '伝言', chat: '簡易連絡' })[X.kind] : '', X.from ? `${X.from}から` : '', X.to ? `${X.to}へ` : '', X.d1 || X.d2 ? `${X.d1 || ''}〜${X.d2 || ''}` : ''].filter(Boolean).map(x => '・' + esc(x)).join('')}で ${ths.length}件（受け取った・送った すべてから）${searching ? `<button type="button" class="btn text sm" data-a="mailSearchClear">やめる</button>` : ''}</p>` : tabs([['in', '受け取った', inT.filter(t => t.list.some(mUnreadTo)).length || null], ['todo', 'たのまれた', todoT.length || null], ['later', 'あとで', laterT.length || null], ['star', '大事', null], ['out', '送った', null], ['draft', '下書き', drafts.length || null]], ML.tab, 'data-a="mailTab" data-t')}
+    ${searching ? `<p class="sub mqh">${q ? `「${esc(q)}」` : ''}${span ? `${q ? '・' : ''}${{ 7: '1週間', 30: '1か月', 90: '3か月', 365: '1年' }[span]}以内` : ''}${[X.kind ? ({ mail: 'メール', memo: '電話の伝言', chat: '部署簡易連絡' })[X.kind] : '', X.from ? `${X.from}から` : '', X.to ? `${X.to}へ` : '', X.d1 || X.d2 ? `${X.d1 || ''}〜${X.d2 || ''}` : ''].filter(Boolean).map(x => '・' + esc(x)).join('')}で ${ths.length}件（受け取った・送った すべてから）${searching ? `<button type="button" class="btn text sm" data-a="mailSearchClear">やめる</button>` : ''}</p>` : tabs([['in', '受け取った', inT.filter(t => t.list.some(mUnreadTo)).length || null], ['todo', 'たのまれた', todoT.length || null], ['later', 'あとで', laterT.length || null], ['star', '大事', null], ['out', '送った', null], ['draft', '下書き', drafts.length || null]], ML.tab, 'data-a="mailTab" data-t')}
     ${ML.tab === 'draft' && !searching ? mailDraftList(drafts) : mailListHtml(ths, ML.open)}</section>
     <div class="mright">${right}</div></div>`;
 };
@@ -7495,6 +7894,7 @@ document.addEventListener('compositionend', e => { if (e.target.id === 'mTo' || 
 document.addEventListener('change', async e => {
   const id = e.target.id;
   if (id === 'mFile' || id === 'mrFile') { const arr = id === 'mFile' ? ML.pick : ML.rpPick; arr.push(...await acceptFiles([...e.target.files], arr.length)); render(); }
+  if (id === 'mMemoOn' && ML.nw) { ML.nw.memoOn = e.target.checked; render(); }   // 12/17 電話の伝言として書く（部署簡易連絡に合体）
   if (id === 'mTodo' && ML.nw) { ML.nw.todo = e.target.checked; if (ML.nw.todo && !ML.nw.due) ML.nw.due = addDays(todayYmd(), 3); render(); }
   if (id === 'mDue' && ML.nw) ML.nw.due = e.target.value;
   if (id === 'mSpan') { ML.span = e.target.value; ML.open = null; render(); }
@@ -7525,7 +7925,9 @@ async function mailAction(a, d) {
   if (a === 'mailGrpNew') { ML.grpName = ''; render(); $('#mGrpName')?.focus(); return true; }
   if (a === 'mailGrpCancel') { ML.grpName = null; render(); return true; }
   if (a === 'mailSaveGroup') { const r = await rpc('mail_group_save', { p_id: null, p_name: ML.grpName || '', p_members: ML.nw.to }, '「よく送る相手」に残しました'); if (r) { ML.grpName = null; render(); } return true; }
-  if (a === 'mailUseGroup') { const g = (S.mailGroups || []).find(x => x.id === +d.id); if (g) { g.members.forEach(id => { if (id !== S.me.id && !ML.nw.to.includes(id) && S.staff.some(s => s.id === id)) ML.nw.to.push(id); }); render(); } return true; }
+  if (a === 'mailUseGroup') { const g = (S.mailGroups || []).find(x => x.id === +d.id); if (g) { const ch = ML.nw.kind === 'chat'; let out = 0;
+    g.members.forEach(id => { if (id !== S.me.id && !ML.nw.to.includes(id) && S.staff.some(s => s.id === id)) { if (ch && !sameDept(id)) out++; else ML.nw.to.push(id); } });
+    if (out) toast(`ほかの部署の${out}人は、部署簡易連絡のあて先に入れませんでした`); render(); } return true; }
   if (a === 'mailDelGroup') { await rpc('mail_group_delete', { p_id: +d.id }, '消しました'); return true; }
   if (a === 'mailCancel') { const n = ML.nw;   // 書きかけがあれば、だまって下書きに残す
     if (n && (n.kind || 'mail') === 'mail' && (n.subject.trim() || n.body.trim()) && !ML.draftId) { const r = await rpc('mail_draft_save', { p_id: null, p_data: mailDraftData() }, '書きかけを下書きに残しました'); if (!r) return true; }
@@ -7550,13 +7952,14 @@ async function mailAction(a, d) {
   if (a === 'mailUnpick') { (d.w === 'mFile' ? ML.pick : ML.rpPick).splice(+d.i, 1); render(); return true; }
   if (a === 'mailSend') { const n = ML.nw;
     if (!n.to.length && !n.depts.length) { toast('あて先を選んでください'); return true; }
-    if (n.kind === 'memo' && !n.memo?.what) { toast('用件を選んでください'); return true; }
-    if (n.kind === 'chat' && !n.body.trim() && !ML.pick.length) { toast('連絡を書いてください'); return true; }
+    if (n.kind === 'chat' && n.memoOn && !n.memo?.what) { toast('用件を選んでください'); return true; }
+    if (n.kind === 'chat' && !n.memoOn && !n.body.trim() && !ML.pick.length) { toast('連絡を書いてください'); return true; }
+    if (n.kind === 'chat' && n.to.some(id => !sameDept(id))) { toast('部署簡易連絡は、同じ部署の人にだけ送れます'); return true; }
     if ((n.kind || 'mail') === 'mail' && !n.subject.trim()) { toast('件名を入れてください'); return true; }
     if (n.todo && !n.due) { toast('やることの期限を入れてください'); return true; }
     if (n.sendAt != null && !n.sendAt) { toast('送る時間を入れてください'); return true; }
     const sendAt = n.sendAt ? new Date(`${n.sendAt}:00+09:00`).toISOString() : null;   // 入れた時刻は日本時間
-    const r = await mailSendNow({ p_to: n.to, p_depts: n.depts, p_subject: n.subject, p_body: n.body, p_reply_to: null, p_todo: !!n.todo, p_due: n.todo ? n.due : null, p_ringi: n.ringi || null, p_send_at: sendAt, p_draft: ML.draftId || null, p_kind: n.kind || 'mail', p_memo: n.kind === 'memo' ? n.memo : null }, ML.pick, !!sendAt);
+    const r = await mailSendNow({ p_to: n.to, p_depts: n.depts, p_subject: n.subject, p_body: n.body, p_reply_to: null, p_todo: !!n.todo, p_due: n.todo ? n.due : null, p_ringi: n.ringi || null, p_send_at: sendAt, p_draft: ML.draftId || null, p_kind: n.kind || 'mail', p_memo: n.kind === 'chat' && n.memoOn ? n.memo : null }, ML.pick, !!sendAt);
     if (r) ML.draftId = null;
     if (r) { const th0 = mailThreads().find(x => x.list.some(m => m.id === r.data)); ML.nw = null; ML.pick = []; ML.tab = 'out'; ML.open = th0 ? th0.root : r.data; render(); } return true; }
   if (a === 'mailReply') { const th = mailThreads().find(x => x.root === ML.open); if (!th) return true;
@@ -7576,6 +7979,96 @@ async function mailAction(a, d) {
   return false;
 }
 
+// ---------------------------------------------------------------- 部署のお知らせ（12/17 あがさん）
+// 同じ部署の人だけに出す・見るお知らせ。出せるのは部署のだれでも。直す・消すのは出した本人だけ。
+// 見る人は「読みました」を押す。だれが読んだかの名前は出した本人だけに出し、ほかの人には人数だけ（データの側で絞っている）。
+// ホームのいちばん上に、まだ読んでいない分を出す。
+const DN = { nw: null, edit: null, hist: null, who: null };
+const dnMine = n => n.author_id === S.me.id;
+const dnRead = (n, sid = S.me.id) => (S.dnReads || []).find(x => x.note_id === n.id && x.staff_id === sid);
+const dnCount = n => (S.dnCounts || []).find(x => x.id === n.id) || { n: 0, of: 0 };
+// いまの自分の部署のお知らせ（自分が出して、そのあと部署が変わった分は「前の部署」に出す）
+const dnHere = () => S.dnReady ? (S.dn || []).filter(n => n.dept_id === S.me.dept_id) : [];
+const dnToRead = () => dnHere().filter(n => !dnMine(n) && !dnRead(n));
+const dnMembers = n => S.staff.filter(s => s.dept_id === n.dept_id && s.id !== n.author_id && !s.stopped_at);
+
+function dnCard(n, small) {
+  const mine = dnMine(n), rd = dnRead(n), c = dnCount(n), hist = (S.dnHist || []).filter(h => h.note_id === n.id);
+  if (DN.edit === n.id && mine) return `<article class="panel bul dn edit" id="dn${n.id}"><h2>${icon('edit')}部署のお知らせを直す</h2>${dnForm(n)}</article>`;
+  const yet = mine ? dnMembers(n).filter(s => !dnRead(n, s.id)) : [];
+  return `<article class="panel bul dn ${!mine && !rd ? 'toread' : ''} ${small ? 'small' : ''}" id="dn${n.id}">
+    <div class="bh"><h2>${esc(n.title)}</h2>${n.edited_at ? `<span class="lbl line sm" title="${esc(fmtAt(n.edited_at))}に直しました">直しました</span>` : ''}</div>
+    <div class="bm sub">${avatar(n.author_id, 'sm')}${esc(P(n.author_id).name)}・${fmtAt(n.created_at)}${n.edited_at ? `（${fmtAt(n.edited_at)}に直しました）` : ''}</div>
+    ${n.body ? `<p class="pre bb">${esc(n.body)}</p>` : ''}
+    <div class="bf">
+      ${!mine ? (rd ? `<span class="lbl ok">${icon('check')}読みました（${fmtAt(rd.at)}）</span>` : `<button class="btn tq ${small ? 'sm' : ''}" type="button" data-a="dnRead" data-id="${n.id}">${icon('check')}読みました</button>`) : ''}
+      <span class="bcount"><b class="num">${c.n}/${c.of}人</b>が読みました ${small ? '' : bar(c.n, 0, c.of || 1)}</span>
+      <span class="sp"></span>
+      ${mine && !small ? `<button class="btn sm" type="button" data-a="dnWho" data-id="${n.id}">${DN.who === n.id ? 'たたむ' : '読んだ人・まだの人'}</button>
+        <button class="btn sm" type="button" data-a="dnEdit" data-id="${n.id}">${icon('edit')}直す</button>
+        <button class="btn text sm danger" type="button" data-a="dnDel" data-id="${n.id}">消す</button>` : ''}
+      ${hist.length && !small ? `<button class="btn text sm" type="button" data-a="dnHist" data-id="${n.id}">${DN.hist === n.id ? '前の文をたたむ' : `前の文を見る（${hist.length}）`}</button>` : ''}
+    </div>
+    ${DN.who === n.id && mine ? `<div class="bwho"><b>読んだ人（${c.n}人）</b>
+      <div class="chips">${dnMembers(n).filter(s => dnRead(n, s.id)).map(s => `<span class="pchip">${avatar(s.id, 'sm')}${esc(s.name)}<span class="sub">${fmtAt(dnRead(n, s.id).at)}</span></span>`).join('') || '<span class="muted">まだだれも読んでいません</span>'}</div>
+      <b>まだの人（${yet.length}人）</b>
+      <div class="chips">${yet.map(s => `<span class="pchip">${avatar(s.id, 'sm')}${esc(s.name)}</span>`).join('') || '<span class="muted">全員が読みました</span>'}</div></div>` : ''}
+    ${DN.hist === n.id ? `<div class="dnhist">${hist.slice().reverse().map(h => `<div class="dnh"><div class="sub">${fmtAt(h.at)}に直す前の文</div><b>${esc(h.title)}</b>${h.body ? `<p class="pre">${esc(h.body)}</p>` : ''}</div>`).join('')}</div>` : ''}
+  </article>`;
+}
+function dnForm(n) {
+  const x = n ? { title: n.title, body: n.body } : DN.nw;
+  // 院内メールと同じ「患者情報を入れないで下さい」（12/7 あがさんの言葉のまま）
+  return `<div class="form dnf">
+    <div class="wide">${mailNoPtSmall()}</div>
+    <label class="f wide"><span class="fl">題名<span class="req">※必須</span></span><input id="dnTitle" maxlength="100" value="${esc(x.title || '')}" placeholder="例：今月の病棟会は第3水曜 17:30 から"></label>
+    <label class="f wide"><span class="fl">中身</span><textarea id="dnBody" rows="5" maxlength="5000">${esc(x.body || '')}</textarea></label>
+    <p class="sub wide">${icon('info')}${n ? '直すと、前の文も残り、部署の人に「直しました」と知らせます。' : `届くのは ${esc(deptById(S.me.dept_id)?.name || '')} の人だけです（ほかの部署の人・全体の管理者には見えません）。`}</p>
+    <div class="wide row"><button class="btn primary" type="button" data-a="${n ? 'dnSave' : 'dnPost'}" ${n ? `data-id="${n.id}"` : ''}>${icon(n ? 'check' : 'send')}${n ? '直す' : '出す'}</button><button class="btn" type="button" data-a="dnCancel">やめる</button></div></div>`;
+}
+// ホームのいちばん上：まだ読んでいない部署のお知らせ（3件まで。読んだらすぐ消える）
+function dnHome() {
+  if (!S.dnReady) return '';
+  const un = dnToRead();
+  if (!un.length) return '';
+  return `<section class="dnhome" aria-label="部署のお知らせ"><div class="dnhh">${icon('mega')}<b>部署のお知らせ</b><span class="sub">${esc(deptById(S.me.dept_id)?.name || '')}・まだ読んでいないもの ${un.length}件</span><span class="sp"></span><button class="btn text sm" type="button" data-nav="dnote">すべて見る</button></div>
+    ${un.slice(0, 3).map(n => dnCard(n, true)).join('')}</section>`;
+}
+VIEWS.dnote = function () {
+  if (!S.dnReady) return VIEWS.home();
+  const here = dnHere(), other = (S.dn || []).filter(n => n.dept_id !== S.me.dept_id);   // other＝自分が前の部署で出した分
+  const toRead = dnToRead().length;
+  return `${pageHead('部署のお知らせ', `${esc(deptById(S.me.dept_id)?.name || '')} の人だけが見られます。だれでも出せて、直す・消すのは出した本人だけです。読んだら「読みました」を押してください。`,
+    `<button class="btn primary" type="button" data-a="dnNew">${icon('mega')}部署にお知らせを出す</button>`)}
+  ${toRead ? guide(`<b>まだ読んでいないお知らせが ${toRead}件あります。</b>`) : ''}
+  ${DN.nw ? `<section class="panel"><h2>部署にお知らせを出す</h2>${dnForm(null)}</section>` : ''}
+  ${here.length ? here.map(n => dnCard(n)).join('') : `<section class="panel">${emptyArt('部署のお知らせはまだありません')}</section>`}
+  ${other.length ? `<details class="panel oldbul"><summary><b>前の部署で自分が出したお知らせ（${other.length}件）</b></summary>${other.map(n => dnCard(n)).join('')}</details>` : ''}`;
+};
+async function dnAction(a, d) {
+  if (a === 'dnNew') { DN.nw = { title: '', body: '' }; DN.edit = null; render(); setTimeout(() => $('#dnTitle')?.focus(), 0); return true; }
+  if (a === 'dnCancel') { DN.nw = null; DN.edit = null; render(); return true; }
+  if (a === 'dnPost') { const t = ($('#dnTitle')?.value || '').trim(), b = $('#dnBody')?.value || '';
+    if (!t) { toast('題名を入れてください'); return true; }
+    const r = await rpc('dnote_post', { p_title: t, p_body: b }, '部署にお知らせを出しました'); if (r) { DN.nw = null; render(); } return true; }
+  if (a === 'dnEdit') { DN.edit = +d.id; DN.nw = null; render(); setTimeout(() => $('#dnTitle')?.focus(), 0); return true; }
+  if (a === 'dnSave') { const t = ($('#dnTitle')?.value || '').trim(), b = $('#dnBody')?.value || '';
+    if (!t) { toast('題名を入れてください'); return true; }
+    const r = await rpc('dnote_edit', { p_id: +d.id, p_title: t, p_body: b }, '直しました。部署の人に知らせました'); if (r) { DN.edit = null; render(); } return true; }
+  if (a === 'dnDel') { if (!confirm('このお知らせを消しますか？\n部署の人の画面から消えます（記録は残ります）。')) return true;
+    await rpc('dnote_delete', { p_id: +d.id }, '消しました'); return true; }
+  if (a === 'dnRead') { await rpc('dnote_read', { p_id: +d.id }, '「読みました」を付けました'); return true; }
+  if (a === 'dnWho') { DN.who = DN.who === +d.id ? null : +d.id; render(); return true; }
+  if (a === 'dnHist') { DN.hist = DN.hist === +d.id ? null : +d.id; render(); return true; }
+  if (a === 'goDn') { S.notesOpen = false; S.moreOpen = false; go('dnote'); setTimeout(() => $('#dn' + d.id)?.scrollIntoView({ block: 'start' }), 0); return true; }
+  return false;
+}
+// 書きかけの題名・中身を、描き直しても消えないように覚えておく
+document.addEventListener('input', e => {
+  if (!DN.nw) return;
+  if (e.target.id === 'dnTitle') DN.nw.title = e.target.value;
+  if (e.target.id === 'dnBody') DN.nw.body = e.target.value;
+});
 // ---------------------------------------------------------------- 受付の日計表（12/3 あがさん）
 // 受付の窓口のその日のお金（入金・出金・支払）を付けて、現金を金種で数えて締める。紙のときと同じく2人で確かめる：
 // Aさん（付けた人）が数えて「1人目の確認」をして、だれかにお願いする → Bさん（受付のほかの人）が自分の名前で入って「2人目の確認（決裁）」→ 経理に届いて、その日は終わり。

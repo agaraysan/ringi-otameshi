@@ -1,24 +1,25 @@
 {
   "説明": "この画面は、下のコミットを GitHub の機械で全部の試験と証拠の台帳に合格させてから出しました。試験の回の画面で、だれでも確かめられます。",
-  "commit": "854c15351b0f1a94ab935a919db56c347d1feae4",
-  "run_url": "https://github.com/agaraysan/kintai-ringi-system/actions/runs/49937201395",
-  "run_title": "全部の試験：854c15351b0f1a94ab935a919db56c347d1feae4",
-  "tested_at": "2026-12-17T00:35:41Z",
-  "prepared_at": "2026-12-17T00:35:48.183Z",
+  "commit": "189e215e2206899abab9066cf18dcf25fb4490da",
+  "run_url": "https://github.com/agaraysan/kintai-ringi-system/actions/runs/50003828779",
+  "run_title": "全部の試験：189e215e2206899abab9066cf18dcf25fb4490da",
+  "tested_at": "2026-12-17T08:22:11Z",
+  "prepared_at": "2026-12-17T08:23:19.553Z",
   "files_sha256": {
-    "app.js": "13481193506dbb037020940413c9d3d87817c1d2cd0c74c0533cb75776fa23f7",
+    "app.js": "85fea4391060fe159ce9dbd3497b0b23b6f2dd289c772cc98096a93bf48f2f65",
     "icon-192.png": "f71e1e56856c085f29a4e1e97ec4b3a14b81c7e1c05fc93d17422e39eb87d2c7",
     "icon-512.png": "e6ac1c67308f1478c78ade7e3ab1d7977f4f4f82f5738df52f3032af0e377a83",
-    "index.html": "8a8c7dc0aa1bc5b16b93e80da394151acfa80be2a55c2f960f5a164e766f19a1",
+    "index.html": "3edc951203af3bce4c4e42ddd74fecae460003be444f4b7979354c63d9a8f466",
     "manifest.webmanifest": "3a32cf73c986a69d6f10edd799aa025e4ff2f802e09c7856fe01385784ed7592",
     "offline.html": "5a77ccfa0cf9c27ed48de7d9697edf179ee66e4d2b109fd5e77cfca36fe86189",
     "sample/kasai_hoken_mihon.pdf": "423848daa7281247d3ebf63efb93987f58dd0a92dbcdcdf70a54fa6c306df268",
-    "style.css": "567fdd67924b552773d0740a0820eed75c5ab8160b175b5c8461a08571568792",
+    "sample/shakensho_mihon.pdf": "e6c9935bdd2c2680638462c476c3f702fa9ce7b67d2cfd53dc9f00408fa71e16",
+    "style.css": "ce1a34b32cc859917a1846fccd45905fbb7e6fc43c60160e9f5ee85249afeab5",
     "sw.js": "435fcd7eb4faa73537073405ae06ed53d0e98351df274954e678fa933b905683",
     "vendor/html2canvas.min.js": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
     "vendor/jspdf.umd.min.js": "e6551fcdc32f09d6853b2c5126d18d01d9447e0da618a41a11ebeee0f6c20d54",
     "vendor/supabase.js": "40a4377dbe54e160177ca220513f660c62634087ff58f626f8109725fec95706",
     "vendor/xlsx.full.min.js": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99"
   },
-  "sql_01_tables_md5": "3fcac8bc1625c9dcb1cc47188f0006af"
+  "sql_01_tables_md5": "1fef5d0709c5d969e493f31a518f4301"
 }

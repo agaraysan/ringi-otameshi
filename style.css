@@ -3071,3 +3071,60 @@ ul.tight li{margin:2px 0}
 .mxs .f{margin:0}
 .mxs .f:first-child{grid-column:1 / -1}
 .mxs input,.mxs select{width:100%}
+/* 部署のお知らせ（12/17）：ホームのいちばん上と、部署のお知らせの画面。見た目は院内のお知らせ（.bul）にそろえる */
+.dnhome{border:2px solid #f0b429;background:#fffaf0;border-radius:14px;padding:12px 14px;margin:0 0 16px;display:flex;flex-direction:column;gap:10px}
+.dnhh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dnhh .sp,.dn .bf .sp{flex:1}
+.dnhh svg{width:20px;height:20px;color:#b7791f}
+.dn{display:flex;flex-direction:column;gap:8px}
+.dn.toread{border-left:5px solid #f0b429}
+.dn.small{padding:10px 14px;margin:0}
+.dn.small .bh h2{font-size:16px}
+.dn .bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dn .bh h2{margin:0}
+.dn .bm{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dn .bf{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dn .bwho{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.dnhist{border-top:1px dashed var(--line);padding-top:8px;display:flex;flex-direction:column;gap:8px}
+.dnh{background:#f6f7f9;border-radius:8px;padding:8px 10px}
+.dnh p{margin:4px 0 0}
+.dnf{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+/* 部署簡易連絡（12/17）：送った人に見た人・まだの人の名前、同じ部署だけの案内 */
+.mseen{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;max-width:min(560px,90%);justify-content:flex-end}
+.mseen .msh{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.mseen .msok{display:inline-flex;flex-wrap:wrap;gap:4px}
+.mseen .msn{display:inline-flex;align-items:center;gap:2px;background:#e8f5ee;border-radius:999px;padding:1px 8px;font-size:12.5px}
+.mseen .msn.ck{background:#cdeedb;font-weight:600}
+.mseen .msn svg{width:13px;height:13px}
+.mseen .msyet{color:var(--fg3);font-size:12.5px}
+.mchnote{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+.mmemoon{display:flex;align-items:center;gap:6px;font-weight:600}
+
+/* ---------------------------------------------------------------- 車両管理（12/17） */
+.cartab td{vertical-align:top}
+.cartab td .lbl{display:inline-block;margin-left:4px}
+.cartab td .sub{display:block}
+.carq{min-width:220px;max-width:340px;flex:1 1 220px;height:36px;padding:0 10px;border:1px solid var(--line-input);border-radius:8px;font:inherit;font-size:15px}
+.cardet{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px 20px;margin-bottom:8px}
+.carkv th{width:190px}
+.carkv th,.carkv td{padding:8px 12px;font-size:15px}
+#carDet h3{margin:20px 0 8px;font-size:16px}
+#carDet .panel-h h2 .sub{margin-left:10px;font-weight:400}
+.carcert summary{cursor:pointer;color:var(--link);padding:4px 0}
+.carimp{background:var(--key-soft);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.carimp .hint{margin:4px 0 0}
+.carwatch .chips{margin-bottom:8px}
+.carwatch .lbl .x{border:0;background:none;color:inherit;font-size:16px;line-height:1;margin-left:6px;cursor:pointer;padding:0 2px}
+.carwatch .row{display:flex;flex-wrap:wrap;gap:8px}
+.carwatch select{min-width:220px;height:36px}
+#carFile{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-end}
+.carpop{position:fixed;inset:0;z-index:2000;background:rgba(10,20,40,.45);display:grid;place-items:center;padding:16px}
+.carpop .cpbox{background:#fff;border-radius:14px;box-shadow:var(--shadow-3);max-width:640px;width:100%;max-height:90vh;overflow:auto;padding:22px 24px;border-top:6px solid var(--back)}
+.carpop h2{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:20px}
+.cplist{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.cplist li{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--wait-bg)}
+.cplist li.hot{background:var(--back-bg);border-color:var(--back-line)}
+.cplist li>div{flex:1;min-width:0;line-height:1.6}
+.cplist li .lbl{flex:none}
+.carpop .actbar{display:flex;gap:8px;align-items:center;margin-top:8px}
+@media (max-width:640px){.carpop .cpbox{padding:16px}.cplist li{flex-wrap:wrap;gap:8px}.cplist li>div{flex:1 1 100%;order:2}.cplist li .lbl{order:1}.cplist li .btn{order:3;margin-left:auto}.carpop .actbar{flex-wrap:wrap}}
