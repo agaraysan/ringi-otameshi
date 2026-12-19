@@ -1570,8 +1570,9 @@ function staffHome() {
 
 VIEWS.howto = function () {
   const steps = [
-    '<b>職員の中村さん</b>（<code>nakamura</code>）で入り、「申請する」から<b>物品購入</b>を出す。回る順番は 所属長 → 事務局長 → 診療支援局長 → 理事長（金額では分けない）',
+    '<b>職員の中村さん</b>（<code>nakamura</code>）で入り、「申請する」から<b>物品購入</b>を出す。回る順番は 所属長 → 財務部長（<b>西村さん</b>、<code>keiri5</code>）→ 事務局長 → 理事長（金額では分けない。12/18）',
     '<b>井上師長</b>（<code>inoue</code>）で入り、「承認待ち」から承認する（承認するのは師長だけ。副師長は承認しない）',
+    '<b>西村財務部長</b>（<code>keiri5</code>）で入り、「承認待ち」から承認する',
     '<b>森事務局長</b>（<code>keiri1</code>）で入り、コメントを付けて<b>差し戻す</b>',
     'もう一度<b>中村さん</b>で入り、差し戻された申請を<b>直して出し直す</b>（最初の段から回り直す）',
     '<b>小林さん</b>（<code>kobayashi</code>）で<b>有給休暇</b>や<b>遅刻・早退届</b>を出す。<b>井上師長</b>で入り、「承認待ち」から1件ずつ承認する（有給休暇は、このあと事務局長が決裁する。チェックを付けて<b>まとめて承認</b>できるのは、理事長・診療支援局長・事務局長だけ）。遅刻・早退届は、決裁されると届く部署（財務部総務）の受け箱に入る（有給休暇は受け箱には届かない）',
@@ -1583,7 +1584,7 @@ VIEWS.howto = function () {
     '<b>岡田経理課長</b>（<code>keiri2</code>）で「財務部経理の受け箱」を開くと、経理に<b>届く部署</b>が付いた種類（物品購入・一般の稟議など）だけが出る。★などの<b>自分用の印</b>も付けられる。はじめはどの部署にも管理の機能は付いていない。<b>管理 太郎</b>が「使える機能」の<b>部署ごとの決まり</b>で、部署ごとに付けていく',
     '<b>小林さん</b>の「わたしの勤務」で<b>有給の残りと年5日の取得</b>を見る',
     '<b>管理 太郎</b>で「組織図」を開き、<b>3階病棟の井上師長のカードを、2階病棟の看護師長の席へ動かす</b>（2人が入れ替わる）。確定の前に、担当が変わる申請の一覧を見る',
-    '<b>中村さん</b>で物品購入を出すと、金額に関係なく<b>上長 → 事務局長 → 診療支援局長 → 理事長</b>の順に回る（12/6）。回る順番を変えられるのは<b>全体の管理者</b>（<b>管理 太郎</b>）だけで、「管理」の<b>種類と回る順番</b>で段を並べ替え・足す・外せる',
+    '<b>中村さん</b>で物品購入を出すと、金額に関係なく<b>所属長 → 財務部長 → 事務局長 → 理事長</b>の順に回る（12/18。診療支援局長は通らない。一般の稟議など、ほかの種類は今までどおり）。回る順番を変えられるのは<b>全体の管理者</b>（<b>管理 太郎</b>）だけで、「管理」の<b>種類と回る順番</b>で段を並べ替え・足す・外せる',
     '<b>岡田経理課長</b>（<code>keiri2</code>）で「その他」の<b>物品購入の一覧</b>を開くと、<b>決裁済み</b>の物品購入が見られる（決裁の前のものは見えない。見るだけ）。発注・納品・支払いは、この仕組みでは扱わない（今までどおり各部署で）',
     '<b>決裁のあとの訂正</b>（12/5）：訂正を出せるのは<b>申請した本人だけ</b>（上長は見る・承認・差し戻し・却下だけ）で、いつも<b>同じ順番でもう一度決裁</b>。<b>田中さん</b>の「遅刻」（本人が直した）と「試薬用冷蔵庫の修理」（本人が業者の名前を書き足した）を開くと、<b>直したところ（訂正前・訂正後）と理由</b>、訂正の履歴が出る。<b>山本さん</b>（<code>yamamoto</code>）の「中心温度計」は<b>訂正中</b>（青の印。訂正がもう一度決裁されると、ピンクの「訂正済み」に変わる）。<b>管理 太郎</b>も、ほかの人の申請を直せず、<b>「訂正のお願い」を送るだけ</b>。管理 太郎で「管理」の<b>作業ログ</b>を開くと、だれが・いつ・何をしたかを期間・人・操作でしぼって見られる',
     '<b>斎藤師長</b>（<code>saito</code>）で入ると、<b>回覧</b>が届いている（「見た」を押す）。<b>中村さん</b>は申請中の自分の申請を<b>取り下げ</b>られる。期限が近い申請には「期限」の印が出る',
@@ -2966,16 +2967,17 @@ async function autoSave() {
   let x; try { x = draftData(); } catch (_) { return false; }
   const key = JSON.stringify([x.t.id, x.data]);
   if (key === AUTO.last) { AUTO.dirty = false; return true; }
-  AUTO.busy = true;
+  // 12/17：残している最中に書き足した分が消えないよう、「さわった」の印は送る前に下ろす（送るあいだに書けばまた立つ。失敗したら立て直す）
+  AUTO.busy = true; AUTO.dirty = false;
   try {
     const { data, error } = await sb.rpc('save_draft', { p_id: S.draftId || null, p_type: x.t.id, p_title: x.title, p_data: { ...x.data, auto: true } }).abortSignal(AbortSignal.timeout(5000));
-    if (error || !data) return false;
-    S.draftId = data; AUTO.last = key; AUTO.dirty = false;
+    if (error || !data) { AUTO.dirty = true; return false; }
+    S.draftId = data; AUTO.last = key;
     const row = { id: data, owner_id: S.me.id, type_id: x.t.id, title: x.title, data: { ...x.data, auto: true }, updated_at: new Date().toISOString() };
     S.drafts = [row, ...S.drafts.filter(d => d.id !== data)];
     const el = $('#nfAuto'); if (el) { el.hidden = false; el.textContent = `${hmOf(Date.now())} に自動で下書きに残しました（添付は残りません）`; }
     return true;
-  } catch (_) { return false; }
+  } catch (_) { AUTO.dirty = true; return false; }
   finally { AUTO.busy = false; }
 }
 setInterval(() => { autoSave(); }, (TEST_HOST && +window.__autoMs) || 30000);
@@ -6122,7 +6124,6 @@ setInterval(async () => {
 // どれも仮の値。中身はすべて架空。
 
 Object.assign(ICON, {
-  card: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
   badge: '<circle cx="12" cy="9" r="5"/><path d="M8.5 13 7 21l5-3 5 3-1.5-8"/>',
@@ -8684,7 +8685,7 @@ function idleCheck() {
   const idle = Date.now() - idleLast(), lim = idleLimit();
   // 書きかけの申請があれば、下書きに残してから切る（12/13 改善案6。待つのは4秒まで）
   if (idle >= lim) { if (OUT.saving) return; OUT.saving = true; Promise.race([autoSave(), new Promise(ok => setTimeout(ok, 4000))])
-    .finally(() => { if (autoForm() && S.draftId && !AUTO.dirty) { try { sessionStorage.setItem('ringi_autosaved', '1'); } catch (_) {} } if (LOCK.on) lockGo('idle'); else signOutHere('idle'); }); return; }
+    .finally(() => { if (autoForm() && S.draftId && !AUTO.dirty && !AUTO.busy) { try { sessionStorage.setItem('ringi_autosaved', '1'); } catch (_) {} } if (LOCK.on) lockGo('idle'); else signOutHere('idle'); }); return; }
   if (idle >= lim - idleWarn()) idleWarnShow(lim - idle); else if (OUT.warn) idleWarnHide();
 }
 ['pointerdown', 'mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev => window.addEventListener(ev, idleTouch, { capture: true, passive: true }));
@@ -8749,6 +8750,12 @@ function lockBackApply() {
 // 鍵をかける（why：idle＝さわらなかった／hand＝自分で押した）
 async function lockGo(why) {
   if (LOCK.going) return; LOCK.going = true;
+  // 書きかけの申請は、鍵をかける前に下書きに残す。自分で「鍵をかける」を押したときも同じ（鍵がかかると下書きを残す呼び出しは断られるため。
+  // 12/19 ほかの AI の点検の指摘：さわらなかったときだけ残していて、押したときは次の30秒の自動の下書きの前の分が消えた）。待つのは4秒まで
+  if (autoForm()) {
+    try { await Promise.race([autoSave(), new Promise(ok => setTimeout(ok, 4000))]); } catch (_) {}
+    if (S.draftId && !AUTO.dirty && !AUTO.busy) { try { sessionStorage.setItem('ringi_autosaved', '1'); } catch (_) {} }
+  }
   lockBackSave();
   try { await Promise.race([sb.rpc('lock_now', { p_why: why }), new Promise(ok => setTimeout(ok, 3000))]); } catch (_) {}
   try { localStorage.setItem('ringi_lock', String(Date.now())); } catch (_) {}   // ほかのタブも鍵の画面にする
