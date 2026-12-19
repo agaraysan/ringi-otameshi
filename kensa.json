@@ -1,25 +1,26 @@
 {
-  "説明": "この画面は、下のコミットを GitHub の機械で全部の試験と証拠の台帳に合格させてから出しました。試験の回の画面で、だれでも確かめられます。",
-  "commit": "713fdd25546329868050feb91cb273ddadbe4366",
-  "run_url": "https://github.com/agaraysan/kintai-ringi-system/actions/runs/50448759048",
-  "run_title": "全部の試験：713fdd25546329868050feb91cb273ddadbe4366",
-  "tested_at": "2026-12-19T05:59:57Z",
-  "prepared_at": "2026-12-19T06:00:03.083Z",
+  "説明": "12/19 は GitHub の試験の機械が支払いの設定で止まっていたため、全体の管理者の判断（12/19 20:15 ごろ、カード「今回だけ手元の試験で出す」）で、GitHub の機械での「全部の試験」を通さずに、作業用の機械の試験だけで出しました。GitHub の機械が動くようになったら、このコミットを全部の試験にかけ直します。",
+  "commit": "fec03b97ae4488e416e707a54c10807847f157a4",
+  "run_url": null,
+  "run_title": "（GitHub の機械では未。手元の試験だけ）",
+  "local_tests": "手元 fec03b9：quick の parts・price_1218 46・access_matrix 194、画面の試験 47 本すべて（e2e_price 23・e2e_switch 15 ほか）、gc の ai_test 35 合格（12/19）",
+  "tested_at": null,
+  "prepared_at": "2026-12-19T11:16:06.181Z",
   "files_sha256": {
-    "app.js": "9b799491ae90913e8333a4ed60c5a9bd067daf7ba5b61f9fb8c8a608ea645322",
+    "app.js": "16d6d600bff5e55ddd3fc75add6cbc2e4868043552a200a40ae7b5498429db29",
     "icon-192.png": "f71e1e56856c085f29a4e1e97ec4b3a14b81c7e1c05fc93d17422e39eb87d2c7",
     "icon-512.png": "e6ac1c67308f1478c78ade7e3ab1d7977f4f4f82f5738df52f3032af0e377a83",
-    "index.html": "5b643e3e45b220eb37e639ca9e41c9621cd77d21ee6c96824bfe7b8a238eebb6",
+    "index.html": "8074fa7b3a8e23d9a452de285e9d6c9f428c18b271fc7706e0c447548f411b09",
     "manifest.webmanifest": "3a32cf73c986a69d6f10edd799aa025e4ff2f802e09c7856fe01385784ed7592",
     "offline.html": "5a77ccfa0cf9c27ed48de7d9697edf179ee66e4d2b109fd5e77cfca36fe86189",
     "sample/kasai_hoken_mihon.pdf": "423848daa7281247d3ebf63efb93987f58dd0a92dbcdcdf70a54fa6c306df268",
     "sample/shakensho_mihon.pdf": "e6c9935bdd2c2680638462c476c3f702fa9ce7b67d2cfd53dc9f00408fa71e16",
-    "style.css": "dcd14f77d37085e63cf71c9b0cb6cccde2f966a9f423035fa0ab31a7b825900e",
+    "style.css": "eacf59b6eb8712366a73f414df5f2dea2a7f5db7d233c295faf3286fc9503465",
     "sw.js": "435fcd7eb4faa73537073405ae06ed53d0e98351df274954e678fa933b905683",
     "vendor/html2canvas.min.js": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
     "vendor/jspdf.umd.min.js": "e6551fcdc32f09d6853b2c5126d18d01d9447e0da618a41a11ebeee0f6c20d54",
     "vendor/supabase.js": "40a4377dbe54e160177ca220513f660c62634087ff58f626f8109725fec95706",
     "vendor/xlsx.full.min.js": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99"
   },
-  "sql_01_tables_md5": "049488b1df71859f3d5bb2a43f75b802"
+  "sql_01_tables_md5": "9f8ec57a4ec9cc9d4e0e9669c1996b03"
 }

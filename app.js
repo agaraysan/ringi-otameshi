@@ -1082,7 +1082,7 @@ const MENU_NEW = (() => { try { const q = new URLSearchParams(location.search).g
 const MENU_TOP = (() => { try { const q = new URLSearchParams(location.search).get('menu'); if (q) localStorage.setItem('ringi_menu_pos', q); return MENU_NEW && (q || localStorage.getItem('ringi_menu_pos') || 'top') === 'top'; } catch (_) { return MENU_NEW; } })();
 // 一般の職員には出ないもの（所属長・使える機能を付けた人・届く部署の人にだけ出るもの）に付ける印（12/2 あがさん）
 // 12/13 あがさん「管理は全体の管理者だけ」：「管理」「管理者用」の言葉は全体の管理者にだけ出す。ほかの人には「担当の画面」「担当者用」
-const MGR_VIEWS = new Set(['staffadm', 'export', 'payroll', 'attclose', 'stuck', 'feat', 'mailAdmin', 'wait', 'done', 'sub', 'buy', 'team', 'ot', 'all', 'worklog', 'admin', 'audit', 'site', 'nmAdmin', 'dorm', 'car', 'agents', 'perm', 'access']);
+const MGR_VIEWS = new Set(['staffadm', 'export', 'payroll', 'attclose', 'stuck', 'feat', 'mailAdmin', 'wait', 'done', 'sub', 'buy', 'team', 'ot', 'all', 'worklog', 'admin', 'audit', 'site', 'nmAdmin', 'dorm', 'car', 'price', 'agents', 'perm', 'access']);
 const mgrTag = (sm = false) => `<span class="mgrtag ${sm ? 'sm' : ''}" title="一般の職員には出ません">${isAdmin() ? '管理者用' : '担当者用'}</span>`;
 function hubDefs() {
   const ap = isApprover(), w = waitingForMe().length, back = S.ringi.filter(r => isMine(r) && r.status === 'back').length, todo = myTodo();
@@ -1103,7 +1103,7 @@ function hubDefs() {
     { k: 'money', label: '受付の日計表', ic: 'yen', badge: bd(nkBadge(), '確かめる・差し戻し・まだ出していない'), views: [[nkCan(), 'nikkei', '受付の日計表']] },
     { k: 'org', label: '組織図', ic: 'org', views: [[true, 'org', '組織図']] },
     { k: 'admin', label: isAdmin() ? '管理' : '担当の画面', ic: 'admin', views: [[stCan(), 'staffadm', '職員を追加する'], [!!S.feats && can('perm'), 'feat', '機能のスイッチ'], [listAny(), 'all', '全体の一覧'], [logAny(), 'worklog', '作業ログ'], [can('export'), 'export', '書き出し（CSV）'], [S.workReady && can('payroll'), 'payroll', '給与の書き出し（給与大臣）'], [S.flowReady && can('stuck'), 'stuck', '止まっている申請'], [can('types'), 'admin', '種類と回る順番'], [S.flowReady && can('audit'), 'audit', '監査の記録'],
-      [S.hrReady && isAdmin(), 'site', '病院の場所'], [S.nmReady && can('nenmatsu'), 'nmAdmin', '年末調整の受付'], [S.dormReady && can('dorm'), 'dorm', '寮の火災保険'], [carOn(), 'car', '車両管理', bd(carAlertN(), '車検・保険の期限')], [S.tripReady && can('trip'), 'agents', '旅行代理店'], [S.permReady && can('perm'), 'perm', '使える機能'], [S.permReady && can('perm'), 'access', '見える範囲（矢印）'], [S.mailAdmin, 'mailAdmin', '院内メールの確かめ']] },
+      [S.hrReady && isAdmin(), 'site', '病院の場所'], [S.nmReady && can('nenmatsu'), 'nmAdmin', '年末調整の受付'], [S.dormReady && can('dorm'), 'dorm', '寮の火災保険'], [carOn(), 'car', '車両管理', bd(carAlertN(), '車検・保険の期限')], [priceOn(), 'price', '値段の確かめ（AI）'], [S.tripReady && can('trip'), 'agents', '旅行代理店'], [S.permReady && can('perm'), 'perm', '使える機能'], [S.permReady && can('perm'), 'access', '見える範囲（矢印）'], [S.mailAdmin, 'mailAdmin', '院内メールの確かめ']] },
     { k: 'help', label: 'お試しの進め方', ic: 'info', views: [[TRIAL, 'howto', 'お試しの進め方']] },
     { k: 'me', label: 'パスワードを変える', ic: 'key', views: [[true, 'mypw', 'パスワードを変える']] },
   ];
@@ -3758,7 +3758,8 @@ VIEWS.admin = function () {
     <p class="small muted" style="margin:6px 0 12px">これより小さいずれは見逃します。変えると、すぐに全員の勤務の記録に使われます（仮の値）。</p>
     <div class="setrows">${rowsOf('gap')}</div></section>
     ${rowsOf('watch') ? `<section class="panel"><h2>働き方の見張りの決まり</h2><p class="small muted" style="margin:6px 0 12px">時間外の上限・勤務の間の休み・続けて勤務・夜勤・月末の本人確認の数字です。超えそうな人に印とお知らせが出ます（どれも仮の値。就業規則と36協定に合わせて直してください）。</p><div class="setrows">${rowsOf('watch')}</div></section>` : ''}
-    ${can('perm') && rowsOf('sec') ? `<section class="panel" id="secSet"><h2>安全の決まり</h2><p class="small muted" style="margin:6px 0 12px">国のチェックリスト（厚生労働省・医療機関のサイバーセキュリティ対策チェックリスト）は、二要素認証を入れるまでは、パスワードを英字と数字をまぜた13文字以上にするよう求めています。8文字より短くはできません。変えられるのは全体の管理者だけで、変えたことは作業ログに残ります。新しく決める・変えるパスワードから使われます。</p><div class="setrows">${rowsOf('sec')}</div></section>` : ''}`; })() : ''}
+    ${can('perm') && rowsOf('sec') ? `<section class="panel" id="secSet"><h2>安全の決まり</h2><p class="small muted" style="margin:6px 0 12px">国のチェックリスト（厚生労働省・医療機関のサイバーセキュリティ対策チェックリスト）は、二要素認証を入れるまでは、パスワードを英字と数字をまぜた13文字以上にするよう求めています。8文字より短くはできません。変えられるのは全体の管理者だけで、変えたことは作業ログに残ります。新しく決める・変えるパスワードから使われます。</p><div class="setrows">${rowsOf('sec')}</div></section>` : ''}
+    ${can('perm') && rowsOf('ai') ? `<section class="panel" id="aiSet"><h2>AI の回数の上限</h2><p class="small muted" style="margin:6px 0 12px">AI（Claude）を使う機能の回数の上限です。お金がかかりすぎないための歯止めです。変えられるのは全体の管理者だけで、変えたことは作業ログに残ります。</p><div class="setrows">${rowsOf('ai')}</div></section>` : ''}`; })() : ''}
 `;
 };
 function adminEdit(d) {
@@ -5079,7 +5080,7 @@ const LOGEV = { login: '入れた', fail: '入れなかった', logout: 'ログ�
 const VKIND = { ringi: '申請を開いた', file: '添付を開いた', page: '画面を開いた' };
 const RKIND = { rpc: '手続き', table: '表を読む', storage: '添付書類', session: 'ログインが切れていた', night: '夜の見張り', function: 'AIの窓口' };
 const PAGE_NAMES = { admin: '種類と回る順番', agents: '出張の旅行代理店', all: '全体の一覧', archive: '書類の保管', attclose: '勤怠の月の締め', buy: '購入', site: '病院の場所',
-  contracts: '雇用契約', done: '決裁済み', dorm: '職員寮', car: '車両管理', export: '書き出し（CSV）', feat: '機能のスイッチ', hr: '入職・退職の手続き', lics: '資格・免許', list: 'わたしの申請',
+  contracts: '雇用契約', done: '決裁済み', dorm: '職員寮', car: '車両管理', price: '値段の確かめ（AI）', export: '書き出し（CSV）', feat: '機能のスイッチ', hr: '入職・退職の手続き', lics: '資格・免許', list: 'わたしの申請',
   mail: '院内メール', mailAdmin: '院内メールの確かめ', nenmatsu: '年末調整', nikkei: '受付の日計表', nmAdmin: '年末調整（担当）', org: '組織図', ot: '時間外の見張り', otbulk: '時間外のまとめ申請',
   payroll: '給与の書き出し', perm: '使える機能', shime: '締め', staffadm: '職員を追加する', stress: 'ストレスチェック', stuck: '止まっている申請', sub: '回覧', team: '部署の勤務',
   vbox: '課の受け箱', wait: '承認待ち', work: '勤怠', worklog: '作業ログ', audit: '監査の記録' };
@@ -7660,6 +7661,119 @@ window.EXTRA_DUE = window.EXTRA_DUE || [];
 window.EXTRA_DUE.push(() => !carOn() ? [] : S.cars.filter(c => c.status === 'use').flatMap(c => CW_KEYS.map(w => [w, carDue(c, w)])
   .filter(([w, due]) => carStage(w, due) && daysTo(due) >= -60)
   .map(([w, due]) => ({ ic: 'car', kind: '車両管理', title: `${c.label}の${CW[w]}`, attr: `data-a="goLink" data-link="car:${c.id}"`, left: daysTo(due), sub: `${esc(c.plate || '')}・${md(due)}まで` }))));
+// ---------------------------------------------------------------- 値段の確かめ（AI）（12/18 あがさん）
+// 購入伝票（物品購入）の品を、AI（Claude）がネット通販で探し、いくつかの店の値段と比べた参考を出す。承認とは別の画面で、承認の画面は何も変えない。
+// 使えるのは「値段の確かめ（AI）」（price）を付けた人だけ（はじめは全体の管理者だけ。財務部長などに全体の管理者が付ける）、見られる購入伝票だけ。
+// 置き場所は「その他」の担当の画面。AI のキーがまだないお試し版では、見本の結果で動く（調べた記録は残さない）。
+const PRC = { list: null, loading: false, err: '', open: null, res: {}, running: 0, sample: {} };
+const priceOn = () => can('price') && !featOff('price');
+const PST = { wait: ['wait', '申請中'], ok: ['ok', '決裁済み'], back: ['back', '差し戻し中'] };
+const PV = { '安い': 'info', 'ふつう': 'ok', 'やや高め': 'wait', '高め': 'back', '見つからない': 'line' };
+const USD_JPY = 160;   // 費用の見込みを円で出すときの目安（仮。1ドル160円）
+const prItems = v => { let o = {}; try { o = JSON.parse(v || '{}'); } catch (_) { /* 読めない */ } if (Array.isArray(o)) o = { rows: o }; return { mode: o.mode === 'ex' ? 'ex' : 'in', rows: (o.rows || []).filter(r => String(r.name || '').trim()) }; };
+const prUnitIn = (r, mode) => { const p = Number(String(r.price ?? '').replace(/[^0-9.]/g, '')) || 0; return mode === 'ex' ? p + Math.floor(p * (Number(r.rate || 10) / 100)) : p; };
+const prVerdict = v => `<span class="lbl ${PV[v] || 'line'} sm">${esc(v || '—')}</span>`;
+const prSafeUrl = u => /^https?:\/\//.test(u || '') ? u : '';
+// 結果の中の数は、数として読めるものだけを使う（AI の窓口を通らずに残された結果でも、画面に字や仕掛けが入らないように）
+const prNum = v => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
+const prSafeItem = it => { it = it && typeof it === 'object' ? it : {};
+  return { no: prNum(it.no), name: String(it.name ?? ''), verdict: String(it.verdict ?? ''), same: !!it.same, note: String(it.note ?? ''),
+    unit_in: prNum(it.unit_in), qty: prNum(it.qty), mid: prNum(it.mid), diff_pct: prNum(it.diff_pct),
+    offers: (Array.isArray(it.offers) ? it.offers : []).map(o => (o = o && typeof o === 'object' ? o : {}, { shop: String(o.shop ?? ''), title: String(o.title ?? ''),
+      price: prNum(o.price), tax: String(o.tax ?? ''), ship: String(o.ship ?? ''), url: typeof o.url === 'string' ? o.url : '', same: !!o.same })) }; };
+
+async function priceLoad() {
+  if (PRC.loading) return; PRC.loading = true; PRC.err = '';
+  const { data, error } = await sb.rpc('price_list');
+  PRC.loading = false;
+  if (error) { PRC.err = error.message || '読めませんでした'; PRC.list = { rows: [] }; } else PRC.list = data || { rows: [] };
+  if (S.view === 'price') render();
+}
+async function priceLoadOne(id) {
+  const { data, error } = await sb.rpc('price_results', { p_ringi: id });
+  PRC.res[id] = error ? { err: error.message } : data || [];
+  if (S.view === 'price') render();
+}
+
+// 見本の結果（AI のキーがないとき）：伝票の明細から、それらしい3店の値段を作る（架空。記録には残さない）
+function priceSample(row) {
+  const { mode, rows } = prItems(row.items);
+  return { sample: true, result: { summary: '見本です（AI のキーが入ると、本物の検索の結果が出ます）', quote_note: '', files_read: 0, files_skipped: [], dropped: 0,
+    items: rows.map((r, i) => { const u = prUnitIn(r, mode), k = [0.86, 0.95, 1.08][i % 3], mid = Math.round(u * k / 10) * 10, diff = mid ? Math.round((u - mid) / mid * 1000) / 10 : null;
+      return { no: i + 1, name: r.name, qty: Number(r.qty) || 0, unit_in: u, mid, diff_pct: diff, same: true, note: '見本（架空）',
+        verdict: diff === null ? '見つからない' : diff <= -10 ? '安い' : diff <= 10 ? 'ふつう' : diff <= 30 ? 'やや高め' : '高め',
+        offers: [['見本の店A', 0.92], ['見本の店B', 1.0], ['見本の店C', 1.07]].map(([shop, f]) => ({ shop, title: r.name, price: Math.round(mid * f / 10) * 10, tax: '込', ship: '不明', url: '', same: true })) }; }) },
+    searches: 0, usd: 0 };
+}
+
+function priceResultHtml(c, sample) {
+  const R = c.result || {};
+  if (c.state === 'run') return `<p class="muted">${icon('clock')}調べている最中です（1〜2分かかります）。少し待ってから「開き直す」を押してください。</p>`;
+  if (c.state === 'err') return `<div class="alert warn"><div class="ax"><b>うまく調べられませんでした</b><p>${esc(c.err || '')}</p></div></div>`;
+  return `${R.summary ? `<p><b>${esc(R.summary)}</b></p>` : ''}
+    ${R.quote_note ? `<div class="alert warn"><div class="ax"><b>見積書と明細の違い（AI の読み取り）</b><p>${esc(R.quote_note)}</p></div></div>` : ''}
+    ${(Array.isArray(R.items) ? R.items : []).map(prSafeItem).map(it => `<div class="prit">
+      <div class="row prhd"><b>${it.no ? `${it.no}. ` : ''}${esc(it.name)}</b>${prVerdict(it.verdict)}${it.mid && !it.same ? '<span class="lbl line sm">似た品で比べた</span>' : ''}</div>
+      <table class="kvt"><tbody>
+        <tr><th>伝票の単価（税込）</th><td class="num">${yen(it.unit_in)}${it.qty ? `<span class="sub">× ${esc(String(it.qty))}</span>` : ''}</td></tr>
+        <tr><th>ネットの値段（まん中）</th><td class="num">${it.mid ? yen(it.mid) : '<span class="muted">見つからない</span>'}</td></tr>
+        <tr><th>差</th><td class="num">${it.diff_pct == null ? '—' : `${it.diff_pct > 0 ? '+' : ''}${it.diff_pct}%（伝票のほうが${it.diff_pct > 0 ? '高い' : it.diff_pct < 0 ? '安い' : '同じ'}）`}</td></tr>
+      </tbody></table>
+      ${it.offers.length ? `<div class="dtable"><table><thead><tr><th>店</th><th>ページの品名</th><th class="r">値段</th><th>送料</th><th></th></tr></thead><tbody>
+        ${it.offers.map(o => `<tr><td>${esc(o.shop)}${o.same ? '' : '<span class="sub">似た品</span>'}</td><td>${esc(o.title)}</td><td class="r num">${yen(o.price)}<span class="sub">税${esc(o.tax)}</span></td><td>${esc(o.ship || '')}</td>
+          <td>${prSafeUrl(o.url) ? `<a href="${esc(prSafeUrl(o.url))}" target="_blank" rel="noopener noreferrer nofollow">ページを開く</a>` : '<span class="muted">—</span>'}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      ${it.note ? `<p class="small muted">${esc(it.note)}</p>` : ''}</div>`).join('')}
+    <p class="small muted">${sample ? '見本（架空）です。' : `検索 ${prNum(c.searches) || 0}回・費用の見込み 約${Math.max(1, Math.round((Number(c.usd) || 0) * USD_JPY))}円（1ドル${USD_JPY}円で計算）・${fmtDay(c.at)} ${esc(P(c.by).name || '')}が調べた。`}
+      ${prNum(R.files_read) ? `添付 ${prNum(R.files_read)}つを読みました。` : ''}${Array.isArray(R.files_skipped) && R.files_skipped.length ? `読めなかった添付：${esc(R.files_skipped.map(String).join('・'))}（PDF と写真だけ読みます）。` : ''}
+      ${prNum(R.dropped) ? `検索に出てこなかった値段 ${prNum(R.dropped)}件は外しました。` : ''}</p>`;
+}
+
+VIEWS.price = function () {
+  if (!priceOn()) return VIEWS.home();
+  if (!PRC.list) { priceLoad(); return pageHead('値段の確かめ（AI）', '読み込んでいます…'); }
+  const L = PRC.list, rows = L.rows || [];
+  const open = rows.find(r => r.id === PRC.open);
+  if (open && !PRC.res[open.id] && !PRC.sample[open.id]) priceLoadOne(open.id);
+  const lst = open ? (PRC.sample[open.id] ? [PRC.sample[open.id]] : (Array.isArray(PRC.res[open.id]) ? PRC.res[open.id] : [])) : [];
+  return `${pageHead('値段の確かめ（AI）', `購入伝票の品を、AI（Claude）がネット通販で探して、いくつかの店の値段と比べます。<b>AI の参考です。決めるのは承認する人です。</b>ネットの値段は、送料・数量・保守の有無・医療機器の届け出などで変わります。目安（安い・ふつう・やや高め・高め）は、ネットのまん中の値段との差で決めています${tri('（目安の線は仮）')}。承認の画面と回る順番は何も変わりません。`,
+    `${aiBadge()}<button class="btn" type="button" data-a="prReload">開き直す</button>`)}
+  ${PRC.err ? `<div class="alert warn"><div class="ax"><p>${esc(PRC.err)}</p></div></div>` : ''}
+  <p class="small muted">今月調べた回数：病院全体で <b class="num">${L.month_n ?? 0}</b> 回（上限 ${L.month_max ?? '—'} 回。上限は全体の管理者が変えられます）。AI に送るのは件名・明細・区分・商品区分・添付（PDF と写真）だけで、申請した人の名前は送りません。</p>
+  ${open ? `<section class="panel" id="prDet"><div class="row"><h2>${esc(open.doc_no || '')} ${esc(open.title)}</h2><button class="btn text" type="button" data-a="prClose">一覧に戻る</button></div>
+    <p class="small"><span class="lbl ${PST[open.status]?.[0] || 'line'} sm">${PST[open.status]?.[1] || esc(open.status)}</span> 金額 ${yen(open.amount)}${open.files ? `・添付 ${open.files}` : ''}
+      <button class="btn text" type="button" data-open="${open.id}">申請を開く</button></p>
+    <div class="row"><button class="btn primary" type="button" data-a="prRun" data-id="${open.id}" ${PRC.running ? 'disabled' : ''}>${icon('spark')}${PRC.running === open.id ? 'AI が調べています…（1〜2分）' : lst.length ? 'もう一度調べる' : 'AI で調べる'}</button>
+      <span class="small muted">1回で検索は6回まで・費用は1件 約10〜40円の見込み（品の数しだい）</span></div>
+    ${lst.length ? lst.map((c, i) => `<div class="prres ${i ? 'old' : ''}">${i ? `<h3 class="small muted">前に調べた結果（${fmtDay(c.at)}）</h3>` : ''}${priceResultHtml(c, !!c.sample)}</div>`).join('') : PRC.res[open.id]?.err ? `<p class="neg">${esc(PRC.res[open.id].err)}</p>` : '<p class="muted">まだ調べていません。</p>'}
+  </section>` : ''}
+  <section class="panel"><h2>見られる購入伝票（新しい順）</h2>
+  ${rows.length ? `<div class="dtable"><table><thead><tr><th>番号</th><th>件名</th><th class="r">金額</th><th>状況</th><th>最後に調べた結果</th><th></th></tr></thead><tbody>
+    ${rows.map(r => `<tr class="${r.id === PRC.open ? 'sel' : ''}"><td class="num">${esc(r.doc_no || '')}</td><td>${esc(r.title)}${r.my_turn ? '<span class="lbl info sm">あなたの番</span>' : ''}<span class="sub">${esc(r.kubun || '')}${r.files ? `・添付 ${r.files}` : ''}</span></td>
+      <td class="r num">${yen(r.amount)}</td><td><span class="lbl ${PST[r.status]?.[0] || 'line'} sm">${PST[r.status]?.[1] || esc(r.status)}</span></td>
+      <td>${r.last ? (r.last.state === 'ok' ? (r.last.marks || []).map(prVerdict).join('') : r.last.state === 'run' ? '調べている最中' : 'うまくいかなかった') + `<span class="sub">${fmtDay(r.last.at)}</span>` : '<span class="muted">まだ</span>'}</td>
+      <td><button class="btn" type="button" data-a="prOpen" data-id="${r.id}">開く</button></td></tr>`).join('')}
+  </tbody></table></div>` : emptyArt('見られる購入伝票はありません')}</section>`;
+};
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  const a = t.dataset.a; if (!/^pr(Open|Close|Run|Reload)$/.test(a)) return;
+  if (!priceOn()) return;
+  if (a === 'prReload') { PRC.list = null; PRC.res = {}; render(); return; }
+  if (a === 'prClose') { PRC.open = null; render(); return; }
+  if (a === 'prOpen') { PRC.open = +t.dataset.id; render(); setTimeout(() => $('#prDet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); return; }
+  if (a === 'prRun') {
+    const id = +t.dataset.id, row = (PRC.list?.rows || []).find(r => r.id === id); if (!row || PRC.running) return;
+    PRC.running = id; render();
+    const res = await aiCall({ kind: 'price', ringi: id });
+    PRC.running = 0;
+    if (res.sample) { PRC.sample[id] = { ...priceSample(row), state: 'ok', at: new Date().toISOString() }; toast('見本の結果を出しました（AI のキーが入ると本物で調べます）'); }
+    else if (res.error) { toast(res.error); delete PRC.sample[id]; }
+    else { delete PRC.sample[id]; toast(`調べました（検索 ${res.searches}回・約${Math.max(1, Math.round((res.usd || 0) * USD_JPY))}円）`); }
+    PRC.list = null; delete PRC.res[id]; render();
+  }
+});
 // ---------------------------------------------------------------- 院内メール（12/2 あがさん）
 // 職員どうしだけのかんたんなメール。返信はひとつながりで見える。見られるのは、送った人と受け取った人だけ。
 // 例外は「メールの管理者」＝全体の管理者（ほかの人は SQL Editor でしか付けられない）。見るだけで、見たことは記録に残る。

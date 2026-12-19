@@ -3125,3 +3125,9 @@ ul.tight li{margin:2px 0}
 .cplist li .lbl{flex:none}
 .carpop .actbar{display:flex;gap:8px;align-items:center;margin-top:8px}
 @media (max-width:640px){.carpop .cpbox{padding:16px}.cplist li{flex-wrap:wrap;gap:8px}.cplist li>div{flex:1 1 100%;order:2}.cplist li .lbl{order:1}.cplist li .btn{order:3;margin-left:auto}.carpop .actbar{flex-wrap:wrap}}
+/* 値段の確かめ（AI）（12/18） */
+.prit{margin:18px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+.prhd{gap:8px;align-items:center;margin-bottom:6px}
+.prit .kvt th{width:190px}
+.prres{margin-top:14px}
+.prres.old{opacity:.85;border-top:2px dashed var(--line);margin-top:22px;padding-top:8px}
